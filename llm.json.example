@@ -1,0 +1,19 @@
+{
+  "_说明_": "大模型「天道」公断的配置模板。复制本文件为 llm.json 并填写即可启用；下面两种形态任选其一。",
+  "_也能用环境变量_": "可改用 LLM_API_URL / LLM_API_KEY / LLM_API_KEY / LLM_MODE / LLM_PROVIDER / LLM_MODEL / LLM_TIMEOUT（环境变量优先于本文件）。",
+  "_不配置也能玩_": "缺本文件或调用失败时，服务端自动降级为引擎内置的「关键词公断」（基础许愿），游戏永不中断。",
+  "_安全_": "⚠️ llm.json 里可能是明文密钥 —— 切勿提交到公开仓库、也不要随压缩包分发；发包只带本 .example 模板。",
+
+  "_模式一_网关_推荐_": "指向自建 LLM 网关：本项目不持有任何密钥（密钥只在网关侧 providers.json）。网关未开公网时，本地调试先开隧道：ssh -N -L 8790:127.0.0.1:8790 root@<你的服务器>。",
+  "mode": "gateway",
+  "apiUrl": "http://127.0.0.1:8790/v1/chat",
+  "provider": "deepseek",
+  "token": "",
+
+  "_模式二_直连_": "把 mode 改成 direct，并填好下面三项即可直连任意 OpenAI 兼容端点（DeepSeek / 智谱GLM / Kimi / OpenAI / 本地 Ollama…）。",
+  "_direct_apiUrl": "https://api.deepseek.com/chat/completions",
+  "_direct_apiKey": "sk-在此填入你的密钥",
+  "_direct_model": "deepseek-chat",
+
+  "timeoutMs": 20000
+}

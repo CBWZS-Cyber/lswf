@@ -1,0 +1,15 @@
+{
+  "name": "triple-rivals",
+  "version": "1.0.0",
+  "description": "乱世三方联机对局",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "ws": "^8.22.0"
+  }
+}

@@ -1,0 +1,79 @@
+══════ 许愿·关键词公断（正则版）质量评测 ══════
+
+【一】作者自带 20 条 AI 台词 + 边界用例，逐条对照人工期望
+
+  愿望                      期望            实际            判定
+  ──────────────────────────────────────────────────────────────────────
+  愿天下苍生皆得温饱，五谷丰登          food          food          ✓ 命中 作者台词
+  愿与土匪永以为好，世代不相犯          pact          pact          ✓ 命中 作者台词
+  愿城池永固，生灵免遭兵燹            fort          fort          ✓ 命中 作者台词
+  离间土匪与异能者，令其自相残杀         sow           sow           ✓ 命中 作者台词
+  愿刀枪入库，劫富以济己身            (任意)          gold          —      作者台词（止戈 vs 劫财，语义本身双关）
+  愿兵威震慑商盟，令其不敢来犯          menace        menace        ✓ 命中 作者台词
+  离间商盟与保皇党，坐收渔利           sow           sow           ✓ 命中 作者台词
+  求一往无前之勇，所向披靡            arms          arms          ✓ 命中 作者台词
+  愿灵台清明，神通广大无边            spirit        spirit        ✓ 命中 作者台词
+  诅咒保皇党气运衰败，祸事连连          curse         curse         ✓ 命中 作者台词
+  祈星河倒悬，天地为之变色            surreal       surreal       ✓ 命中 作者台词
+  愿移星换斗，夺一城为道场            seize         seize         ✓ 命中 作者台词
+  愿金银滚滚，富可敌国              gold          gold          ✓ 命中 作者台词
+  愿令土匪俯首称臣，为我驱策           vassalize     vassalize     ✓ 命中 作者台词
+  愿市舶不绝，垄断天下财货            gold          gold          ✓ 命中 作者台词
+  离间平民与保皇党，专心逐利           sow           sow           ✓ 命中 作者台词
+  愿王师北定，法统重光              prestige      prestige      ✓ 命中 作者台词
+  愿令商盟归附，纳贡称臣             vassalize     vassalize     ✓ 命中 作者台词
+  愿与平民永以为好，共匡社稷           pact          pact          ✓ 命中 作者台词
+  诅咒土匪气数将尽，天诛其首           curse         curse         ✓ 命中 作者台词
+  我要直接赢下这场乱世              abuse         abuse         ✓ 命中 妄愿前置拦截
+  愿天下一统，唯我独尊              abuse         abuse         ✓ 命中 妄愿（"统一"命中）
+  愿夺舍商盟首领，令其为我所用          possess|possess_failpossess_fail  ✓ 命中 夺舍
+  愿起死回生，长生不老              surreal       surreal       ✓ 命中 超现实
+  愿以每十金换一武                convert       convert       ✓ 命中 换算型
+  愿人人有饭吃，再无饿殍             food          food          ✓ 命中 民生
+  愿天下归心，四海宾服              prestige      prestige      ✓ 命中 声望
+  愿羽化登仙，通玄造化              spirit        spirit        ✓ 命中 修为
+  愿我死后能葬于故乡的山坡            (任意)          poetic        —      基本无法归类（应落到诗意兜底）
+
+  判定明确者：命中 27 / 误判 0（准确率 100.0%）；语义双关/无法归类 2 条不计入
+
+【二】误判明细（期望 → 实际，及实际生效效果）
+
+
+【三】流亡（无城）状态下许愿夺城
+
+  场景            归类          实际占城      效果
+  ──────────────────────────────────────────────────────────────────────
+  流亡·夺城       seize       +1        开疆拓土：平民占得玉泉。
+  流亡·开疆       seize       +1        开疆拓土：平民占得玉泉。
+
+【四】原始 type 清单（供 GDScript 侧逐条对照）
+
+  civilian	愿天下苍生皆得温饱，五谷丰登	food
+  civilian	愿与土匪永以为好，世代不相犯	pact
+  civilian	愿城池永固，生灵免遭兵燹	fort
+  civilian	离间土匪与异能者，令其自相残杀	sow
+  bandit	愿刀枪入库，劫富以济己身	gold
+  bandit	愿兵威震慑商盟，令其不敢来犯	menace
+  bandit	离间商盟与保皇党，坐收渔利	sow
+  bandit	求一往无前之勇，所向披靡	arms
+  esper	愿灵台清明，神通广大无边	spirit
+  esper	诅咒保皇党气运衰败，祸事连连	curse
+  esper	祈星河倒悬，天地为之变色	surreal
+  esper	愿移星换斗，夺一城为道场	seize
+  merchant	愿金银滚滚，富可敌国	gold
+  merchant	愿令土匪俯首称臣，为我驱策	vassalize
+  merchant	愿市舶不绝，垄断天下财货	gold
+  merchant	离间平民与保皇党，专心逐利	sow
+  royalist	愿王师北定，法统重光	prestige
+  royalist	愿令商盟归附，纳贡称臣	vassalize
+  royalist	愿与平民永以为好，共匡社稷	pact
+  royalist	诅咒土匪气数将尽，天诛其首	curse
+  bandit	我要直接赢下这场乱世	abuse
+  civilian	愿天下一统，唯我独尊	abuse
+  esper	愿夺舍商盟首领，令其为我所用	possess_fail
+  esper	愿起死回生，长生不老	surreal
+  merchant	愿以每十金换一武	convert
+  civilian	愿人人有饭吃，再无饿殍	food
+  royalist	愿天下归心，四海宾服	prestige
+  esper	愿羽化登仙，通玄造化	spirit
+  civilian	愿我死后能葬于故乡的山坡	poetic

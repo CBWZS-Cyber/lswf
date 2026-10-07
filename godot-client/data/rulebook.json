@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "generatedFrom": "engine.js",
+  "factionKeys": [
+    "civilian",
+    "bandit",
+    "esper",
+    "merchant",
+    "royalist"
+  ],
+  "factions": {
+    "civilian": {
+      "name": "平民",
+      "pop": 400,
+      "food": 300,
+      "weapon": 120,
+      "gold": 80,
+      "prestige": 25,
+      "ap": 3,
+      "spirit": null,
+      "spiritMax": null
+    },
+    "bandit": {
+      "name": "土匪",
+      "pop": 220,
+      "food": 140,
+      "weapon": 190,
+      "gold": 80,
+      "prestige": -10,
+      "ap": 3,
+      "spirit": null,
+      "spiritMax": null
+    },
+    "esper": {
+      "name": "异能者",
+      "pop": 160,
+      "food": 180,
+      "weapon": 130,
+      "gold": 60,
+      "prestige": -20,
+      "ap": 3,
+      "spirit": 15,
+      "spiritMax": 15
+    },
+    "merchant": {
+      "name": "商盟",
+      "pop": 180,
+      "food": 150,
+      "weapon": 140,
+      "gold": 260,
+      "prestige": 0,
+      "ap": 3,
+      "spirit": null,
+      "spiritMax": null,
+      "silver": 12,
+      "silverMax": 20
+    },
+    "royalist": {
+      "name": "保皇党",
+      "pop": 170,
+      "food": 150,
+      "weapon": 170,
+      "gold": 130,
+      "prestige": 10,
+      "ap": 3,
+      "spirit": null,
+      "spiritMax": null
+    }
+  },
+  "sites": [
+    {
+      "id": "old_capital",
+      "name": "旧都",
+      "defense": 320,
+      "output": {
+        "gold": 10,
+        "prestige": 1
+      },
+      "role": "王座·法统象征（占之每回合声望+1）",
+      "x": 280,
+      "y": 270,
+      "adj": [
+        "granary",
+        "iron_town",
+        "west_pass",
+        "port",
+        "east_farm"
+      ]
+    },
+    {
+      "id": "iron_town",
+      "name": "铁矿镇",
+      "defense": 190,
+      "output": {
+        "weapon": 15
+      },
+      "role": "军工地·武备命脉（每回合武+15）",
+      "x": 75,
+      "y": 140,
+      "adj": [
+        "old_capital",
+        "ruins",
+        "salt_lake",
+        "north_fort"
+      ]
+    },
+    {
+      "id": "west_pass",
+      "name": "西风关",
+      "defense": 250,
+      "output": {
+        "weapon": 5
+      },
+      "role": "天险要塞·兵家必争（防250极硬，武+5）",
+      "x": 420,
+      "y": 160,
+      "adj": [
+        "old_capital",
+        "port",
+        "dark_forest",
+        "mist_valley",
+        "watchtower"
+      ]
+    },
+    {
+      "id": "ruins",
+      "name": "废墟群",
+      "defense": 140,
+      "output": {
+        "pop": 20
+      },
+      "role": "流民窝·兵源（每回合人口+20）",
+      "x": 300,
+      "y": 60,
+      "adj": [
+        "iron_town",
+        "granary",
+        "watchtower",
+        "north_fort"
+      ]
+    },
+    {
+      "id": "salt_lake",
+      "name": "盐湖",
+      "defense": 150,
+      "output": {
+        "gold": 10
+      },
+      "role": "盐矿秘境·异能精神源（金+10，秘境）",
+      "x": 90,
+      "y": 290,
+      "adj": [
+        "granary",
+        "iron_town",
+        "wild_field",
+        "jade_spring"
+      ],
+      "secret": true
+    },
+    {
+      "id": "granary",
+      "name": "粮仓村",
+      "defense": 160,
+      "output": {
+        "food": 40
+      },
+      "role": "粮命脉·生存根本（每回合粮+40）",
+      "x": 205,
+      "y": 365,
+      "adj": [
+        "ruins",
+        "salt_lake",
+        "old_capital",
+        "port",
+        "wild_field",
+        "south_market"
+      ]
+    },
+    {
+      "id": "port",
+      "name": "商港",
+      "defense": 200,
+      "output": {
+        "gold": 20
+      },
+      "role": "贸易要冲·商盟根本（金+20，可垄断）",
+      "x": 360,
+      "y": 360,
+      "adj": [
+        "granary",
+        "old_capital",
+        "west_pass",
+        "dark_forest",
+        "watchtower",
+        "south_market"
+      ]
+    },
+    {
+      "id": "dark_forest",
+      "name": "黑森林",
+      "defense": 200,
+      "output": {
+        "spirit": 5
+      },
+      "role": "灵脉秘境·异能修行地（精神+5，秘境）",
+      "x": 480,
+      "y": 340,
+      "adj": [
+        "port",
+        "west_pass",
+        "mist_valley"
+      ],
+      "secret": true
+    },
+    {
+      "id": "watchtower",
+      "name": "烽火台",
+      "defense": 175,
+      "output": {
+        "weapon": 5,
+        "prestige": 3
+      },
+      "role": "边关哨所·可攻可守（武+5声望+3）",
+      "x": 450,
+      "y": 45,
+      "adj": [
+        "ruins",
+        "port",
+        "west_pass",
+        "east_farm"
+      ]
+    },
+    {
+      "id": "wild_field",
+      "name": "沃野",
+      "defense": 145,
+      "output": {
+        "food": 25,
+        "pop": 10
+      },
+      "role": "沃野千里·养民之地（粮+25人口+10）",
+      "x": 170,
+      "y": 430,
+      "adj": [
+        "granary",
+        "salt_lake",
+        "south_market"
+      ]
+    },
+    {
+      "id": "mist_valley",
+      "name": "雾隐谷",
+      "defense": 155,
+      "output": {
+        "spirit": 3,
+        "gold": 5
+      },
+      "role": "云雾灵谷·异人静修（精神+3金+5，秘境）",
+      "x": 560,
+      "y": 250,
+      "adj": [
+        "dark_forest",
+        "west_pass"
+      ],
+      "secret": true
+    },
+    {
+      "id": "north_fort",
+      "name": "北关驿",
+      "defense": 170,
+      "output": {
+        "food": 15,
+        "weapon": 5
+      },
+      "role": "北境驿站·屯兵屯粮（粮+15武+5）",
+      "x": 150,
+      "y": 45,
+      "adj": [
+        "iron_town",
+        "ruins"
+      ]
+    },
+    {
+      "id": "east_farm",
+      "name": "东郊田庄",
+      "defense": 165,
+      "output": {
+        "food": 30,
+        "gold": 5
+      },
+      "role": "近畿田庄·膏腴之地（粮+30金+5）",
+      "x": 560,
+      "y": 80,
+      "adj": [
+        "old_capital",
+        "watchtower",
+        "east_march"
+      ]
+    },
+    {
+      "id": "south_market",
+      "name": "南市集",
+      "defense": 165,
+      "output": {
+        "gold": 12,
+        "pop": 8
+      },
+      "role": "南埠市集·商旅辐辏（金+12人口+8）",
+      "x": 310,
+      "y": 425,
+      "adj": [
+        "granary",
+        "wild_field",
+        "port"
+      ]
+    },
+    {
+      "id": "east_march",
+      "name": "东境军寨",
+      "defense": 265,
+      "output": {
+        "weapon": 10,
+        "spirit": 2
+      },
+      "role": "东境军寨·镇于灵脉之上（武+10精神+2，秘境·坚城难下）",
+      "x": 545,
+      "y": 170,
+      "adj": [
+        "east_farm",
+        "mist_valley"
+      ],
+      "secret": true
+    },
+    {
+      "id": "jade_spring",
+      "name": "玉泉",
+      "defense": 130,
+      "output": {
+        "spirit": 2,
+        "food": 15
+      },
+      "role": "玉泉灵眼·清修兼耕（精神+2粮+15，秘境）",
+      "x": 55,
+      "y": 400,
+      "adj": [
+        "salt_lake",
+        "wild_field"
+      ],
+      "secret": true
+    }
+  ],
+  "initialSites": {
+    "old_capital": {
+      "owner": "royalist",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "iron_town": {
+      "owner": "bandit",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "west_pass": {
+      "owner": "royalist",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "ruins": {
+      "owner": "bandit",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "salt_lake": {
+      "owner": null,
+      "settled": 0,
+      "settledBase": 0
+    },
+    "granary": {
+      "owner": "civilian",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "port": {
+      "owner": "merchant",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "dark_forest": {
+      "owner": "esper",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "watchtower": {
+      "owner": "merchant",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "wild_field": {
+      "owner": "civilian",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "mist_valley": {
+      "owner": "esper",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "north_fort": {
+      "owner": "bandit",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "east_farm": {
+      "owner": "merchant",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "south_market": {
+      "owner": "civilian",
+      "settled": 140,
+      "settledBase": 140
+    },
+    "east_march": {
+      "owner": null,
+      "settled": 0,
+      "settledBase": 0
+    },
+    "jade_spring": {
+      "owner": null,
+      "settled": 0,
+      "settledBase": 0
+    }
+  },
+  "events": [
+    {
+      "text": "盗匪骚扰：粮 -20",
+      "res": "food",
+      "v": -20
+    },
+    {
+      "text": "行商过境：金 +20",
+      "res": "gold",
+      "v": 20
+    },
+    {
+      "text": "流民来投：人口 +30",
+      "res": "pop",
+      "v": 30
+    },
+    {
+      "text": "邻村瘟疫：人口 -15",
+      "res": "pop",
+      "v": -15
+    },
+    {
+      "text": "风调雨顺：粮 +25",
+      "res": "food",
+      "v": 25
+    },
+    {
+      "text": "异象降临：声望 +3",
+      "res": "prestige",
+      "v": 3
+    }
+  ],
+  "actionCost": {
+    "expand": 2,
+    "cast": 2,
+    "bribe": 2,
+    "settle": 2,
+    "raid": 2,
+    "decree": 2
+  }
+}

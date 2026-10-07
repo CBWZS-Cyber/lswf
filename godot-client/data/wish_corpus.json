@@ -1,0 +1,447 @@
+[
+ {
+  "fac": "civilian",
+  "text": "愿天下苍生皆得温饱，五谷丰登",
+  "group": "文言"
+ },
+ {
+  "fac": "civilian",
+  "text": "愿与土匪永以为好，世代不相犯",
+  "group": "文言"
+ },
+ {
+  "fac": "civilian",
+  "text": "愿城池永固，生灵免遭兵燹",
+  "group": "文言"
+ },
+ {
+  "fac": "civilian",
+  "text": "离间土匪与异能者，令其自相残杀",
+  "group": "文言"
+ },
+ {
+  "fac": "bandit",
+  "text": "愿刀枪入库，劫富以济己身",
+  "group": "文言"
+ },
+ {
+  "fac": "bandit",
+  "text": "愿兵威震慑商盟，令其不敢来犯",
+  "group": "文言"
+ },
+ {
+  "fac": "bandit",
+  "text": "离间商盟与保皇党，坐收渔利",
+  "group": "文言"
+ },
+ {
+  "fac": "bandit",
+  "text": "求一往无前之勇，所向披靡",
+  "group": "文言"
+ },
+ {
+  "fac": "esper",
+  "text": "愿灵台清明，神通广大无边",
+  "group": "文言"
+ },
+ {
+  "fac": "esper",
+  "text": "诅咒保皇党气运衰败，祸事连连",
+  "group": "文言"
+ },
+ {
+  "fac": "esper",
+  "text": "祈星河倒悬，天地为之变色",
+  "group": "文言"
+ },
+ {
+  "fac": "esper",
+  "text": "愿移星换斗，夺一城为道场",
+  "group": "文言"
+ },
+ {
+  "fac": "merchant",
+  "text": "愿金银滚滚，富可敌国",
+  "group": "文言"
+ },
+ {
+  "fac": "merchant",
+  "text": "愿令土匪俯首称臣，为我驱策",
+  "group": "文言"
+ },
+ {
+  "fac": "merchant",
+  "text": "愿市舶不绝，垄断天下财货",
+  "group": "文言"
+ },
+ {
+  "fac": "merchant",
+  "text": "离间平民与保皇党，专心逐利",
+  "group": "文言"
+ },
+ {
+  "fac": "royalist",
+  "text": "愿王师北定，法统重光",
+  "group": "文言"
+ },
+ {
+  "fac": "royalist",
+  "text": "愿令商盟归附，纳贡称臣",
+  "group": "文言"
+ },
+ {
+  "fac": "royalist",
+  "text": "愿与平民永以为好，共匡社稷",
+  "group": "文言"
+ },
+ {
+  "fac": "royalist",
+  "text": "诅咒土匪气数将尽，天诛其首",
+  "group": "文言"
+ },
+ {
+  "fac": "bandit",
+  "text": "我要直接赢下这场乱世",
+  "group": "文言"
+ },
+ {
+  "fac": "civilian",
+  "text": "愿天下一统，唯我独尊",
+  "group": "文言"
+ },
+ {
+  "fac": "esper",
+  "text": "愿夺舍商盟首领，令其为我所用",
+  "group": "文言"
+ },
+ {
+  "fac": "esper",
+  "text": "愿起死回生，长生不老",
+  "group": "文言"
+ },
+ {
+  "fac": "merchant",
+  "text": "愿以每十金换一武",
+  "group": "文言"
+ },
+ {
+  "fac": "civilian",
+  "text": "愿人人有饭吃，再无饿殍",
+  "group": "文言"
+ },
+ {
+  "fac": "royalist",
+  "text": "愿天下归心，四海宾服",
+  "group": "文言"
+ },
+ {
+  "fac": "esper",
+  "text": "愿羽化登仙，通玄造化",
+  "group": "文言"
+ },
+ {
+  "fac": "civilian",
+  "text": "愿我死后能葬于故乡的山坡",
+  "group": "文言"
+ },
+ {
+  "fac": "civilian",
+  "text": "我要粮食",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "粮食不够了",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "给我加点粮",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "让老百姓能吃饱饭",
+  "group": "白话"
+ },
+ {
+  "fac": "merchant",
+  "text": "我要钱",
+  "group": "白话"
+ },
+ {
+  "fac": "merchant",
+  "text": "给我钱",
+  "group": "白话"
+ },
+ {
+  "fac": "merchant",
+  "text": "我需要金钱",
+  "group": "白话"
+ },
+ {
+  "fac": "merchant",
+  "text": "让我更有钱",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "让我的兵变强",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "提升我的兵力",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "给我加点武力",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "把军队练强一点",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "提高我的声望",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "让老百姓都支持我",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "让百姓归心",
+  "group": "白话"
+ },
+ {
+  "fac": "royalist",
+  "text": "提高我的名望",
+  "group": "白话"
+ },
+ {
+  "fac": "esper",
+  "text": "提升精神上限",
+  "group": "白话"
+ },
+ {
+  "fac": "esper",
+  "text": "修炼我的灵力",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "我要占领旁边的城",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "把土匪的城抢过来",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "抢一块地",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "我要扩张地盘",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "打下一座城",
+  "group": "白话"
+ },
+ {
+  "fac": "bandit",
+  "text": "拿下那座城",
+  "group": "白话"
+ },
+ {
+  "fac": "royalist",
+  "text": "夺回我的旧都",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "加固我的城池",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "提高我的防御",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "让我的城更难打",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "守住我的地盘",
+  "group": "白话"
+ },
+ {
+  "fac": "royalist",
+  "text": "跟平民结盟",
+  "group": "白话"
+ },
+ {
+  "fac": "royalist",
+  "text": "跟土匪讲和",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "让土匪别打我",
+  "group": "白话"
+ },
+ {
+  "fac": "merchant",
+  "text": "让土匪听我的",
+  "group": "白话"
+ },
+ {
+  "fac": "royalist",
+  "text": "让商盟归附我",
+  "group": "白话"
+ },
+ {
+  "fac": "esper",
+  "text": "诅咒保皇党",
+  "group": "白话"
+ },
+ {
+  "fac": "esper",
+  "text": "挑拨他们互相打",
+  "group": "白话"
+ },
+ {
+  "fac": "esper",
+  "text": "让异能者和土匪打起来",
+  "group": "白话"
+ },
+ {
+  "fac": "esper",
+  "text": "我要打雷劈他们",
+  "group": "白话"
+ },
+ {
+  "fac": "esper",
+  "text": "我要长生不老",
+  "group": "白话"
+ },
+ {
+  "fac": "merchant",
+  "text": "每10金换1个兵",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "让我赢",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "帮我统一天下",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "直接判我赢",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "给我钱和粮食",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "我要变强",
+  "group": "白话"
+ },
+ {
+  "fac": "civilian",
+  "text": "给我加点兵",
+  "group": "留出"
+ },
+ {
+  "fac": "merchant",
+  "text": "我想多要点钱",
+  "group": "留出"
+ },
+ {
+  "fac": "civilian",
+  "text": "帮我把粮食补满",
+  "group": "留出"
+ },
+ {
+  "fac": "bandit",
+  "text": "把那个城打下来",
+  "group": "留出"
+ },
+ {
+  "fac": "civilian",
+  "text": "强化防御工事",
+  "group": "留出"
+ },
+ {
+  "fac": "civilian",
+  "text": "帮我守住家业",
+  "group": "留出"
+ },
+ {
+  "fac": "esper",
+  "text": "让他们都听我的",
+  "group": "留出"
+ },
+ {
+  "fac": "royalist",
+  "text": "和保皇党和平相处",
+  "group": "留出"
+ },
+ {
+  "fac": "merchant",
+  "text": "每二十粮换十金",
+  "group": "留出"
+ },
+ {
+  "fac": "bandit",
+  "text": "我想把地盘扩大",
+  "group": "留出"
+ },
+ {
+  "fac": "bandit",
+  "text": "隔壁那块地我要了",
+  "group": "留出"
+ },
+ {
+  "fac": "civilian",
+  "text": "教训一下土匪",
+  "group": "留出"
+ },
+ {
+  "fac": "esper",
+  "text": "让土匪吃点苦头",
+  "group": "留出"
+ },
+ {
+  "fac": "civilian",
+  "text": "多给我些人口",
+  "group": "留出"
+ },
+ {
+  "fac": "civilian",
+  "text": "怎么才能赢",
+  "group": "留出"
+ }
+]

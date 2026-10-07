@@ -1,0 +1,15 @@
+{
+  "latest": "1.3.1",
+  "releasedAt": "2026-10-07",
+  "downloads": {
+    "win64": "https://cbw666.oss-cn-beijing.aliyuncs.com/game/lswf-desktop-v1.3.1-win64.zip?OSSAccessKeyId=LTAI5t6VErzmjZ27Q72oUruP&Expires=2106662610&Signature=NwKsw%2Bfcm%2F50HfwYrbYwLD3BVhw%3D"
+  },
+  "sizeWin64": "36.5 MB",
+  "notes": [
+    "新增：对局界面可直接看到**天命**（天道托付）与**剩余许愿次数**",
+    "新增：势力**好感度一览** —— 谁对谁亲、谁对谁仇，一屏看清",
+    "新增：战报可点开**放大查看**，长局回顾不再费眼",
+    "调整：多人对局中，未改名的玩家与电脑自动命名「玩家1号 / AI 1号」，不再一片「玩家」",
+    "修复：许愿界面写「每人仅一次」，与实际（完成天命可再得一次）不符"
+  ]
+}

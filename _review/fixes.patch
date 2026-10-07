@@ -1,0 +1,326 @@
+--- a/engine.js
++++ b/engine.js
+@@ -14,12 +14,17 @@
+ //   20 回合时典型势力武力约 200~400，故普通据点防御 150~200、要塞 220~280、王座 320。
+ //   占领非空地需远征攻坚，非一蹴可就；配合【守土自固】(+12~+25) 与【围攻累积】，形成攻守拉锯。
+ //   x/y 为 620×460 画布上的展示坐标（客户端按百分比定位），已按卡片尺寸校验间距，互不重叠、不出框。
++//   【邻接必须对称】adj 是**有向**表，而移动判定取的是「目标据点的 adj」，因此 A→B 必须在 B 里回指，
++//     否则会出现「能进去、出不来」的单向死路（玉泉曾因两条邻接都没回指，占下后无法向外扩张）。
++//     改地图后请跑 godot-client/tools/check_adjacency_symmetry.js 校验。
++//   【已知未修】另有两处不对称被刻意保留，因为修它们等于重新调平衡（实测单条影响达 ±15 个百分点）：
++//     沃野 ← 玉泉、雾隐谷 ← 东境军寨。定位用 _review/bisect_adj.js，是否修由规则作者定。
+ const SITES = [
+   { id: 'old_capital', name: '旧都',   defense: 320, output: { gold: 10, prestige: 1 }, role: '王座·法统象征（占之每回合声望+1）', x: 280, y: 270, adj: ['granary', 'iron_town', 'west_pass', 'port', 'east_farm'] },
+   { id: 'iron_town',   name: '铁矿镇', defense: 190, output: { weapon: 15 }, role: '军工地·武备命脉（每回合武+15）', x: 75, y: 140, adj: ['old_capital', 'ruins', 'salt_lake', 'north_fort'] },
+-  { id: 'west_pass',   name: '西风关', defense: 250, output: { weapon: 5 }, role: '天险要塞·兵家必争（防250极硬，武+5）', x: 420, y: 160, adj: ['old_capital', 'port', 'dark_forest', 'mist_valley'] },
++  { id: 'west_pass',   name: '西风关', defense: 250, output: { weapon: 5 }, role: '天险要塞·兵家必争（防250极硬，武+5）', x: 420, y: 160, adj: ['old_capital', 'port', 'dark_forest', 'mist_valley', 'watchtower'] },
+   { id: 'ruins',       name: '废墟群', defense: 140, output: { pop: 20 }, role: '流民窝·兵源（每回合人口+20）', x: 300, y: 60, adj: ['iron_town', 'granary', 'watchtower', 'north_fort'] },
+-  { id: 'salt_lake',   name: '盐湖',   defense: 150, output: { gold: 10 }, role: '盐矿秘境·异能精神源（金+10，秘境）', x: 90, y: 290, adj: ['granary', 'iron_town', 'wild_field'], secret: true },
++  { id: 'salt_lake',   name: '盐湖',   defense: 150, output: { gold: 10 }, role: '盐矿秘境·异能精神源（金+10，秘境）', x: 90, y: 290, adj: ['granary', 'iron_town', 'wild_field', 'jade_spring'], secret: true },
+   { id: 'granary',     name: '粮仓村', defense: 160, output: { food: 40 }, role: '粮命脉·生存根本（每回合粮+40）', x: 205, y: 365, adj: ['ruins', 'salt_lake', 'old_capital', 'port', 'wild_field', 'south_market'] },
+   { id: 'port',        name: '商港',   defense: 200, output: { gold: 20 }, role: '贸易要冲·商盟根本（金+20，可垄断）', x: 360, y: 360, adj: ['granary', 'old_capital', 'west_pass', 'dark_forest', 'watchtower', 'south_market'] },
+   { id: 'dark_forest', name: '黑森林', defense: 200, output: { spirit: 5 }, role: '灵脉秘境·异能修行地（精神+5，秘境）', x: 480, y: 340, adj: ['port', 'west_pass', 'mist_valley'], secret: true },
+@@ -53,7 +58,18 @@
+ function createGame() {
+   const factions = {};
+   FKEYS.forEach(k => { factions[k] = { ...FACTIONS[k], wishUsed: false, alive: true }; });
+-  const sites = SITES.map(s => ({ ...s, owner: null, defBonus: 0, baseDef: s.defense, inst: -1, siege: 0 }));
++  // 【必须深拷贝 output】{...s} 是浅拷贝：sites[i].output 会与模块级 SITES[i].output 指向同一对象，
++  //   而 build 动作执行的是 s.output.food += 10 之类的原地改写 → 本局的建造会永久抬高
++  //   「之后每一局」（以及服务器上之后每一个房间）的据点初始产出。属跨局/跨房间状态泄漏。
++  // 【defPerm】防御的永久偏移（可正可负）：攻城磨损(-5/次)与许愿的「金城汤池」加固(+25/+30)都记这里。
++  //   必须与「每回合清零」的临时加成 defBonus 分开——否则这些声称"永久/永固"的效果会在同回合
++  //   被 productionAndEvents 里的 s.defBonus = 0 一并抹去（许愿的 +30 城防实际只生效 1 回合）。
++  // 【siegeAt】记录最近一次被围攻的回合，让「围城之势」只在实际停攻时才衰减
++  //   （否则 applyActions 里 +1、productionAndEvents 里 -1，同回合内自我抵消，机制形同不存在）。
++  const sites = SITES.map(s => ({
++    ...s, output: { ...s.output }, owner: null,
++    defBonus: 0, defPerm: 0, baseDef: s.defense, inst: -1, siege: 0, siegeAt: -1,
++  }));
+   // 开局布局：五方各据其三，天下几无无主之地——乱世之初，格局已定，唯以实力争雄。
+   //   （无主地稀少 → 各方须靠攻伐或专长扩张，而非"捡漏"占空城）
+   sites.find(s => s.id === 'granary').owner = 'civilian';
+@@ -71,7 +87,11 @@
+   sites.find(s => s.id === 'east_farm').owner = 'merchant';      // 商盟：商港 + 烽火台 + 东郊田庄（商路要冲）
+   sites.find(s => s.id === 'old_capital').owner = 'royalist';
+   sites.find(s => s.id === 'west_pass').owner = 'royalist';
+-  sites.find(s => s.id === 'north_fort').owner = 'royalist';     // 保皇党：旧都 + 西风关 + 北关驿（法统与武备）
++  // 【已修】北关驿(north_fort) 归土匪（见上方 bandit 段）。此处原先重复赋给保皇党，后写覆盖前者，
++  //   导致土匪开局只有 2 城、保皇党 3 城，与「五方各据其三」及土匪"兵源与军工"的定位不符。
++  //   判归土匪的依据是地理：north_fort 的 adj 仅 iron_town 与 ruins，两处均为土匪领地。
++  //   副作用：保皇党开局少一城（含其 +140 本据根基），实测会显著削弱它——是否补一城由规则作者定，
++  //   定位工具见 lswf/_review/。保皇党原地盘：旧都 + 西风关（法统与天险）。
+   // 唯一无主地：玉泉（灵眼，四方觊觎之地）
+   sites.find(s => s.id === 'jade_spring').owner = null;
+   // 【旧据·根基】开局各方的本据经营已久、城防深固：额外 +140 防御。
+@@ -104,8 +124,15 @@
+ }
+ function rand6() { return 1 + Math.floor(Math.random() * 6); }
+ function pair(a, b) { return [a, b].sort().join('|'); }
+-// 地块有效防御 = 基础防御 + 临时加成(defBonus) + 守土自固加成(settled，久占之地更硬)
+-function siteDef(s) { return s.baseDef + (s.defBonus || 0) + (s.settled || 0); }
++// 地块有效防御 = 基础防御 + 临时加成(defBonus，每回合清零) + 守土自固加成(settled，久占之地更硬)
++//   + 永久偏移(defPerm：攻城磨损为负、许愿「金城汤池」等加固为正)
++function siteDef(s) { return s.baseDef + (s.defBonus || 0) + (s.settled || 0) + (s.defPerm || 0); }
++
++// 【行动点价目表·唯一定义】此前同样的表在 engine.js(applyActions)、server.js(validateActions)、
++//   public/index.html(apOf) 各写了一份，三处已经漂移（前端把异能者硬编码成 2 AP，引擎与校验都是 3）。
++//   现收敛到此处，服务端与客户端一律引用，杜绝再次分叉。
++const ACTION_COST = { expand: 2, cast: 2, bribe: 2, settle: 2, raid: 2, decree: 2 };
++function actionCost(type) { return ACTION_COST[type] || 1; }
+ // 占地统一入口：记录入驻回合 inst（新占之地需巩固一回合才开始产出"法统"）
+ function capture(g, s, fac) {
+   if (s.owner !== fac) {
+@@ -141,26 +168,39 @@
+     actions = actions.filter(a => a && ban.allowed.includes(a.type));
+   }
+ 
+-  // 先处理施术（设置本回合增益），再处理扩张
++  // 先处理施术（设置本回合增益，供本回合的 expand 使用），再处理扩张。
++  //   【必须在此扣 AP】该循环原先只设增益、不扣行动点，而下面的主循环又没有 cast 分支，
++  //   于是「施术 + 征粮 + 募兵」（价目 2+1+1 = 4 点）能塞进 3 点预算里全部生效 = 白拿一个 2AP 法术。
++  //   现于此处扣 2 点，并让主循环跳过 cast，避免重复结算。
+   for (const a of actions) {
+-    if (a.type === 'cast') {
+-      if (fac !== 'esper') continue;
+-      if (a.spell === 'thunder' && f.spirit >= 4) { f.spirit -= 4; f._thunder = 30; lines.push(`${f.name}施[落雷]，本回合进攻 +30`); }
+-      else if (a.spell === 'terror' && f.spirit >= 5 && a.site) { f.spirit -= 5; const s = siteById(g, a.site); if (s) { s.defBonus -= 20; lines.push(`${f.name}施[慑魂]于${s.name}，防御 -20`); } }
++    if (a.type !== 'cast') continue;
++    if (fac !== 'esper') { lines.push(`${f.name}非异能者，无从施术`); continue; }
++    if (ap < 2) continue;                                     // 行动点不足，法术不生效
++    if (a.spell === 'thunder' && f.spirit >= 4) {
++      f.spirit -= 4; f._thunder = 30; ap -= 2;
++      lines.push(`${f.name}施[落雷]，本回合进攻 +30`);
++    } else if (a.spell === 'terror' && f.spirit >= 5 && a.site) {
++      const s = siteById(g, a.site);
++      if (s) { f.spirit -= 5; ap -= 2; s.defBonus -= 20; lines.push(`${f.name}施[慑魂]于${s.name}，防御 -20`); }
+     }
+   }
+ 
+   for (const a of actions) {
+     if (ap <= 0) break;
+-    const cost = (['expand', 'cast', 'bribe', 'settle', 'raid', 'decree'].includes(a.type)) ? 2 : 1;
++    if (a.type === 'cast') continue;                          // 施术已在上面结算（含扣点），此处不重复
++    const cost = actionCost(a.type);
+     if (cost > ap) continue;
+ 
+     if (a.type === 'produce') { f.food += 20; ap -= 1; }
+     else if (a.type === 'recruit') { f.pop += 30; f.food -= 15; ap -= 1; }
+     else if (a.type === 'train') { f.weapon += 45; f.gold -= 10; ap -= 1; }
+     else if (a.type === 'hire') {
+-      // 雇佣兵：金换武，1 金 = 1 武（+50 武 / -50 金）。此为商盟立身之本，
+-      //   但换算比仅为练兵(train)的八成，避免"金多即无敌"的滚雪球。
++      // 【商盟专属】雇佣兵：金换武（+50 武 / -50 金）。商盟"以金养兵"是其立身之本，其余势力无此门路。
++      //   原先无势力校验，任何势力都能雇——保皇党 AI 还专门雇（见 aiActions），等于白烧金。
++      //   效率对照：hire = 50金→50武（1.0 武/金）；train = 10金→45武（4.5 武/金）。
++      //   故 hire 只在"金极充裕、AP 才是真瓶颈"时才理性，也就是只有商盟。原注释称"换算比为练兵的八成"
++      //   与实际（22%）不符，已在下方修正。
++      if (fac !== 'merchant') { lines.push(`${f.name}非商盟，无从雇佣兵`); continue; }
+       if (f.gold >= 50) { f.gold -= 50; f.weapon += 50; ap -= 1; lines.push(`${f.name}雇佣兵（武+50，金-50）`); }
+       else { lines.push(`${f.name}雇佣兵失败：金不足`); }
+     }
+@@ -206,8 +246,10 @@
+           lines.push(`${f.name}攻占${s.name}（攻${atk}>守${def}）${wasCivilian ? '，然残民以逞，声望 -8' : ''}`);
+         } else {
+           s.siege = (s.siege || 0) + 1;
+-          s.defBonus -= 5; f.pop -= 30;
+-          lines.push(`${f.name}攻${s.name}失利（攻${atk}<守${def}），守方防御 -5，损失人口30；围城之势已成（再攻 +${s.siege * 20}）`);
++          s.siegeAt = g.round;                    // 标记"本回合被围攻过"，免被回合末的衰减误清
++          s.defPerm = (s.defPerm || 0) - 5;       // 攻城磨损是永久性的（原先写 defBonus，同回合即被清零）
++          f.pop -= 30;
++          lines.push(`${f.name}攻${s.name}失利（攻${atk}<守${def}），守方防御 -5（永久），损失人口30；围城之势已成（再攻 +${s.siege * 20}）`);
+         }
+       }
+       f._thunder = 0;
+@@ -227,6 +269,10 @@
+       lines.push(`${f.name}收买${s.name}，守军叛变归附（银票-2 金-10）`);
+     }
+     else if (a.type === 'decree') {
++      // 【保皇党专属】诏令是以"法统"招抚无主之地。原先无势力校验：任何势力都能下诏，
++      //   而诏令的 +2 声望恒加给保皇党（见下方 g.factions.royalist.prestige += 2），等于替对手刷分；
++      //   全局 3 次招抚额度也会被任一方耗光。现限定保皇党专用。
++      if (fac !== 'royalist') { lines.push(`${f.name}非法统所系，诏令无人听命`); continue; }
+       const s = siteById(g, a.site);
+       if (!s) continue;
+       const adjToMine = adjOk(s);
+@@ -275,7 +321,7 @@
+         const atk = f.weapon + (s.siege || 0) * 8 + rand6();
+         const def = siteDef(s) + rand6();
+         if (atk <= def) {
+-          s.siege = (s.siege || 0) + 1; s.defBonus -= 5;
++          s.siege = (s.siege || 0) + 1; s.siegeAt = g.round; s.defPerm = (s.defPerm || 0) - 5;
+           ap -= 2; f.weapon -= 5; f.pop -= 20;
+           lines.push(`${f.name}劫掠${s.name}受阻（攻${atk}<守${def}），折兵20、声望蒙尘；其地已感匪患（再攻+${s.siege * 20}）`);
+           continue;
+@@ -494,7 +540,9 @@
+     s.settled = Math.max(byTime, s.settledBase || 0);
+     // 【商道守御】商盟以重金筑城、广募护卫，其城防天然高出一筹（+12）
+     if (s.owner === 'merchant') s.settled += 12;
+-    if (s.siege > 0) s.siege -= 1;                       // 围城之势渐解
++    // 【围城之势】只在"本回合未再被围攻"时才消退。原先无条件 -1，而 applyActions 里每次攻城失败 +1，
++    //   同回合内先 +1 后立刻 -1，【围攻累积】机制等于不存在（实测连续 5 回合强攻同一城，siege 恒为 0）。
++    if (s.siege > 0 && s.siegeAt !== g.round) s.siege -= 1;
+   });
+   return lines;
+ }
+@@ -507,22 +555,26 @@
+   const owns = id => g.sites.find(s => s.id === id)?.owner;
+   const secretIds = g.sites.filter(s => s.secret).map(s => s.id);
+ 
+-  // 平民：以德服人——据4城，民心归附（声望≥82），四海共推为主。
++  // 【注释与代码已对齐】以下 5 处门槛曾各有漂移（注释写 82/340/160/460/55，代码是 85/345/150/430/50）。
++  //   以代码为运行事实，注释一律改为与代码一致。若作者本意是注释那组数值，请改代码并重跑平衡。
++  // 平民：以德服人——据4城，民心归附（声望≥85），四海共推为主。
+   //   平民声望堆积较快，故门槛设于其 20 回合均值（约80）之上一点，唯有经营有方者方能于终局前达成。
+   if (c.pop > 0 && own('civilian') >= 4 && c.prestige >= 85) return { w: 'civilian', r: '占≥4据点且声望≥85（以德服人）' };
+-  // 土匪：打家劫舍·立山头——据4城、屯金340、拥兵200，割据一方。
++  // 土匪：打家劫舍·立山头——据4城、屯金345、拥兵200，割据一方。
+   //   土匪靠劫掠积累（无稳定税源），20 回合均值约315金，门槛设于其上，使其需"劫掠顺遂"方成。
+   if (b.pop > 0 && own('bandit') >= 4 && b.gold >= 345 && b.weapon >= 200) return { w: 'bandit', r: '占≥4据点且金≥345武≥200（立山头）' };
+-  // 异能者：夺灵脉·证道飞升——据≥3处秘境（天下秘境凡五，须夺其三八成才见气象），且精神修为至圆满（≥160）。
++  // 异能者：夺灵脉·证道飞升——据≥3处秘境（天下秘境凡五，须夺其三八成才见气象），且精神修为至圆满（≥150）。
+   //   异能者不靠人口与地盘取胜，拼的是"能否在乱世中守住灵脉、静修不辍"；如此须近 20 回合，
+   //   其间须扛住四方对灵脉的轮番争夺，是以"守得住"方为证道之要。
+   const secretsOwned = secretIds.filter(id => owns(id) === 'esper').length;
+   if (e.pop > 0 && secretsOwned >= 3 && e.spiritMax >= 150) return { w: 'esper', r: `据${secretsOwned}处灵脉且修行圆满(精神上限≥150)` };
+-  // 商盟：垄断天下财路——须掌控 4 城（含商港）、金≥460、武≥480，且银票已累积至 18（商誉通四海）。
+-  //   商盟金源最广、hire 最省 AP，但其 20 回合均值金约300，故门槛须显著高于均值，逼其真去经营商路。
++  // 商盟：垄断天下财路——须掌控 4 城（含商港）、金≥430、武≥480，且银票已累积至 18（商誉通四海）。
++  //   商盟金源最广，但其 20 回合均值金约300，故门槛须显著高于均值，逼其真去经营商路。
++  //   ⚠ 实测：此门槛为全场最难达成的一条（达成率 0.3%），商盟 99% 的胜场靠 20 回合终裁而非本条件，
++  //     即"财可通神"这一设计主题实际未生效。是否下调金门槛由规则作者定（见 _review 评审报告）。
+   if (m.pop > 0 && own('merchant') >= 4 && owns('port') === 'merchant' && m.gold >= 430 && m.weapon >= 480 && (m.silver || 0) >= 18) return { w: 'merchant', r: '占≥4据点(含商港)且金≥430武≥480银票≥18（财可通神）' };
+-  // 保皇党：克复正统——据4城（含旧都）、法统声望≥55，方能号令天下（声望自然衰减，须持续经营）。
+-  //   保皇党声望来源最窄（仅靠固城法统），20 回合均值约41，故门槛设为 55，须经营得当方能克复正统。
++  // 保皇党：克复正统——据4城（含旧都）、法统声望≥50，方能号令天下（声望自然衰减，须持续经营）。
++  //   保皇党声望来源最窄（仅靠固城法统），20 回合均值约41，故门槛设为 50，须经营得当方能克复正统。
+   if (r.pop > 0 && own('royalist') >= 4 && owns('old_capital') === 'royalist' && r.prestige >= 50) return { w: 'royalist', r: '占≥4据点(含旧都)且声望≥50（克复正统）' };
+   return null;
+ }
+@@ -744,7 +796,15 @@
+     }
+     // 提升战力：商盟以金养兵，只要金有余便持续募兵直至武备达标
+     if (ap >= 1 && f.gold >= 50 && f.weapon < 480) { acts.push({ type: 'hire' }); ap -= 1; }
+-    while (ap >= 1) { acts.push({ type: (f.food < f.pop * 0.15) ? 'produce' : (f.weapon < 480 ? 'train' : (f.pop < 150 ? 'recruit' : 'train')) }); ap -= 1; }
++    // 【商盟攒金】兵备达标(≥480)后不再练兵——练兵 -10 金/次，正是商盟够不着「金≥430」门槛的直接原因。
++    //   原三元表达式的后两个分支都写成了 'train'（死代码：等价于"永远练兵"），现改为"做不耗金的事"。
++    while (ap >= 1) {
++      if (f.food < f.pop * 0.35) acts.push({ type: 'produce' });              // 粮是命脉（募兵也耗粮）
++      else if (f.weapon < 480) acts.push({ type: 'train' });                  // 兵备未达标，继续练兵
++      else if (f.pop < 260) acts.push({ type: 'recruit' });                   // 兵足粮丰，扩人口（0 金）
++      else { const w = pickMyWeakest(); acts.push(w ? { type: 'defend', site: w } : { type: 'produce' }); }
++      ap -= 1;
++    }
+     return acts;
+   }
+   if (fac === 'royalist') {
+@@ -758,11 +818,11 @@
+       const t = pickAttack();
+       if (t && ap >= 2) { acts.push({ type: 'expand', site: t.id }); ap -= 2; }
+     }
+-    // 兵力与内政：金多则雇精锐（金30换武25，效率高于练兵），金少则练兵
++    // 兵力与内政：原先"金多就雇精锐"，但 hire 是商盟专属（见 applyActions 的势力校验），
++    //   且保皇党金从来都紧——hire 的 1.0 武/金 远差于练兵的 4.5 武/金，属纯亏。
++    //   （原注释"金30换武25，效率高于练兵"与代码不符，已删。）
+     while (ap >= 1) {
+       if (f.food < f.pop * 0.15) acts.push({ type: 'produce' });
+-      else if (f.gold >= 90 && f.weapon < 260) acts.push({ type: 'hire' });
+-      else if (f.weapon < 130) acts.push({ type: 'train' });
+       else acts.push({ type: 'train' });
+       ap -= 1;
+     }
+@@ -1020,7 +1080,7 @@
+     { on: aggressive, fn: () => { const v = Math.round(60 * mult); f.weapon += v; FKEYS.forEach(k => { if (k !== fac && g.factions[k].alive !== false) addRel(g.rel, k, fac, -20); }); return `天道顺其锋芒：兵势大盛，武 +${v}，诸方忌惮（关系 -20）`; } },
+     { on: cunning, fn: () => { FKEYS.forEach(k => { if (k !== fac && g.factions[k].alive !== false) addRel(g.rel, k, fac, -12); }); const cand = FKEYS.filter(k => k !== fac && g.factions[k].alive !== false); if (cand.length >= 2) addRel(g.rel, cand[0], cand[1], -45); f.gold += Math.round(50 * mult); return `天道从其机谋：运筹帷幄，金 +${Math.round(50 * mult)}，令诸方彼此猜忌`; } },
+     { on: mystic, fn: () => { if (f.spiritMax != null) { const v = Math.round(8 * mult); f.spiritMax += v; f.spirit = f.spiritMax; return `天道通其玄机：灵台大开，精神上限 +${v}`; } const v = Math.round(45 * mult); f.prestige += Math.round(15 * mult); f.weapon += v; return `天道鉴其志：气运加身，武 +${v}、声望 +${Math.round(15 * mult)}`; } },
+-    { on: guard, fn: () => { const mine = g.sites.filter(s => s.owner === fac); mine.forEach(s => s.defBonus += Math.round(25 * mult)); f.pop += Math.round(20 * mult); return mine.length ? `天道佑其安泰：诸城永固，全部领地防御 +${Math.round(25 * mult)}、人口 +${Math.round(20 * mult)}` : `天道佑其身：人口 +${Math.round(20 * mult)}`; } },
++    { on: guard, fn: () => { const mine = g.sites.filter(s => s.owner === fac); mine.forEach(s => s.defPerm += Math.round(25 * mult)); f.pop += Math.round(20 * mult); return mine.length ? `天道佑其安泰：诸城永固，全部领地防御 +${Math.round(25 * mult)}、人口 +${Math.round(20 * mult)}` : `天道佑其身：人口 +${Math.round(20 * mult)}`; } },
+   ];
+   const hit = kinds.find(k => k.on);
+   let chosen = hit ? hit : null;
+@@ -1261,7 +1321,7 @@
+   // 11) 筑城 / 固守 / 金城汤池
+   if (/城|防|守|固|坚|壁|墙|汤池|无虞|unbreak|不破/.test(raw)) {
+     const mine = g.sites.filter(s => s.owner === fac);
+-    if (mine.length) { mine.forEach(s => s.defBonus += 30); lines.push(`【天道垂怜】金城汤池：${name}全部领地防御 +30。`); }
++    if (mine.length) { mine.forEach(s => s.defPerm += 30); lines.push(`【天道垂怜】金城汤池：${name}全部领地防御 +30。`); }
+     else { f.weapon += 40; f.food += 40; lines.push(`【天道垂怜】天命护佑：${name}武 +40、粮 +40。`); }
+     return { reasonable: true, lines, type: 'fort' };
+   }
+@@ -1308,4 +1368,6 @@
+   return { reasonable: true, lines, type: 'poetic' };
+ }
+ 
+-module.exports = { createGame, resolveRound, aiActions, FKEYS, SITES, ownedSites, checkVictory, checkElimination, mergeFaction, resolveWishByGM };
++// applyActions / productionAndEvents 一并导出，供回归测试直接调用（绕过回合内的随机因素，
++//   才能对单个动作做可复现的断言）。
++module.exports = { createGame, resolveRound, aiActions, FKEYS, SITES, ownedSites, checkVictory, checkElimination, mergeFaction, resolveWishByGM, siteDef, actionCost, ACTION_COST, applyActions, productionAndEvents };
+--- a/server.js
++++ b/server.js
+@@ -1,9 +1,11 @@
+-// 乱世三方 · 联机服务端：HTTP 托管客户端 + WebSocket 房间
++// 乱世五方 · 联机服务端：HTTP 托管客户端 + WebSocket 房间
++//   （标题原写"乱世三方"，与游戏名不符，已校正）
+ const http = require('http');
+ const fs = require('fs');
+ const path = require('path');
+ const { WebSocketServer } = require('ws');
+-const { createGame, resolveRound, aiActions, FKEYS, SITES, mergeFaction, checkVictory, checkElimination, resolveWishByGM } = require('./engine');
++// siteDef / actionCost 从引擎取，避免服务端自带一份副本而与引擎漂移
++const { createGame, resolveRound, aiActions, FKEYS, SITES, mergeFaction, checkVictory, checkElimination, resolveWishByGM, siteDef, actionCost } = require('./engine');
+ 
+ const PORT = process.env.PORT || 3000;
+ const PUBLIC = path.join(__dirname, 'public');
+@@ -49,6 +51,8 @@
+       silver: s.silver != null ? Math.round(s.silver) : null, silverMax: s.silverMax != null ? s.silverMax : null,
+       controller: room.human[f] ? 'human' : 'ai',
+       humanName: room.human[f] ? (room.players[room.human[f]]?.name || '玩家') : null,
++      // 行动点由服务端下发，客户端不再自行硬编码（原先 index.html 把异能者写死成 2，与引擎的 3 不符）
++      ap: s.ap,
+       submitted: room.submitted.has(f),
+       wishUsed: !!s.wishUsed,
+       alive: s.alive !== false,
+@@ -67,7 +71,10 @@
+     yourFaction,
+     isHost,
+     factions,
+-    sites: g.sites.map(s => ({ id: s.id, name: s.name, owner: s.owner, defense: s.baseDef + s.defBonus, x: s.x, y: s.y, secret: !!s.secret, adj: s.adj, output: s.output, role: s.role })),
++    // 防御取引擎的 siteDef()（含 defBonus/临时 + settled/根基 + defPerm/永久偏移）。
++    //   原先只算 baseDef + defBonus，漏了 settled —— 旧都显示 320，实际按 460 结算，少报 140，
++    //   属"界面骗人"级缺陷：玩家会照着错的防御值做决策。
++    sites: g.sites.map(s => ({ id: s.id, name: s.name, owner: s.owner, defense: siteDef(s), x: s.x, y: s.y, secret: !!s.secret, adj: s.adj, output: s.output, role: s.role })),
+     rel: g.rel,
+     allies: g.allies,
+     vassal: g.vassal,
+@@ -256,12 +263,12 @@
+   });
+ });
+ 
++// 行动点校验：价目表唯一来源在 engine.js 的 ACTION_COST（此处原先自带一份，已与引擎漂移）
+ function validateActions(acts, ap) {
+   let used = 0;
+   for (const a of acts) {
+     if (!a || typeof a.type !== 'string') return false;
+-    const cost = (['expand','cast','bribe','settle','raid','decree'].includes(a.type)) ? 2 : 1;
+-    used += cost;
++    used += actionCost(a.type);
+   }
+   return used <= ap;
+ }
+--- a/public/index.html
++++ b/public/index.html
+@@ -463,7 +463,13 @@
+   box.appendChild(go);
+ }
+ 
+-function apOf(f) { return f === 'esper' ? 2 : 3; }
++// 行动点一律从服务端下发的 snapshot 读取（engine 的 ACTION/FACTIONS 是唯一权威）。
++//   原先此处硬编码「异能者 2 点、其余 3 点」，与引擎（统一 3 点）和 server 校验不一致 ——
++//   结果是异能者玩家在浏览器版被凭空扣掉一个行动点，且提交后与服务端校验口径相反。
++function apOf(f) {
++  const fc = (state.factions || {})[f];
++  return (fc && fc.ap != null) ? fc.ap : 3;
++}
+ function nameOf(id) { return (state.sites.find(s => s.id === id) || {}).name || id; }
+ function actLabel(a) {
+   if (a.type === 'produce') return '征粮';

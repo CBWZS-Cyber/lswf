@@ -1,0 +1,37 @@
+# ══════════════════════════════════════════════════════
+# 乱世五方 · 源码仓忽略规则
+# 原则：只放源码。派生物、依赖、密钥、本机配置一律不入库。
+# ══════════════════════════════════════════════════════
+
+# ── 依赖与构建产物 ──
+node_modules/
+_build/
+dist/
+*.exe
+*.msi
+*.apk
+*.zip
+
+# ── Godot 缓存与导入产物 ──
+godot-client/.godot/
+*.import
+export_credentials.cfg
+
+# ── 本地备份 / 临时文件 ──
+*.local-bak-*
+*.local-bak
+*.tmp
+*.log
+*~
+
+# ── 密钥与本机配置（绝不入库）──
+#   llm.json 是本机运行配置；模板见 llm.json.example
+llm.json
+_review/_prev_before_gateway/
+#   合并前的旧源码全量副本，已完成使命
+_review/_prev_before_merge/
+
+# ── 系统垃圾 ──
+Thumbs.db
+Desktop.ini
+.DS_Store
