@@ -253,4 +253,35 @@ async function runDesktop() {
 
   // 4e. 分发到此结束：玩家从 version.json 里的 **OSS 签名直链**下载。
   //     早先还约定"另外传一份到夸克云盘"，2026-10-04 用户决定弃用（有 OSS 就够了，不再需要第二处）。
+
+  // 4f. 源码同步到 Gitee（2026-10-07 新增）—— 「一条 main 线性历史 + 版本 tag」，
+  //     保留最近 5 个 tag。用途与 OSS 源码留存相同（电脑不在身边时能取源码），
+  //     但多了**版本历史与 diff**。
+  //
+  //   🔴 三条硬约束（脚本内部已强制）：
+  //      ① 只推 main 与 tag，**绝不 --force**，绝不碰其它分支；
+  //      ② 推送前跑安全闸：明文密钥（sk- 长串）与敏感文件名一律拦下、中止；
+  //      ③ 令牌不进 `.git/config` —— 走本机 credentials 文件（见 skill「凭据」一节）。
+  //   ⚠️ 推送失败**不阻断发版**（Gitee 是附加备份，不在玩家分发链路上），但会**大声告警**，
+  //      以免"以为推了其实没推"。
+  if (flag('--no-gitee')) {
+    console.log('（--no-gitee：跳过 Gitee 源码同步）');
+  } else {
+    const pub = opt('--gitee-script',
+      'C:/Users/Caobo/.workbuddy/skills/云端服务器/scripts/gitee_publish.js');
+    if (!fs.existsSync(pub)) {
+      console.warn(`⚠ 未找到 Gitee 发布脚本，已跳过源码同步：${pub}`);
+    } else {
+      console.log('\n▸ 同步源码到 Gitee（提交 + 打 tag + 推送）…');
+      try {
+        execFileSync(process.execPath, [pub, '--dir', ROOT, '--version', `v${VER}`, '--keep', '5'],
+          { stdio: 'inherit' });
+      } catch (e) {
+        console.error('\n⚠⚠ Gitee 推送失败 —— **本次源码未进 Gitee**（其余发版步骤不受影响）。');
+        console.error(`   ${String(e.message).split('\n')[0]}`);
+        console.error('   可单独重跑：node "C:/Users/Caobo/.workbuddy/skills/云端服务器/scripts/gitee_publish.js"'
+          + ` --dir . --version v${VER}`);
+      }
+    }
+  }
 }
