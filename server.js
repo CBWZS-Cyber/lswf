@@ -177,9 +177,17 @@ function snapshot(room, yourFaction, isHost) {
     const p = room.players[id] || (room.players[id] = {});
     if (named) { p.name = t; return p.name; }   // 给了真名（含重连改名）→ 用它
     if (p.name) return p.name;                  // 没给真名但已有名字（编号或旧真名）→ 保持不变
-    room.seq = (room.seq || 0) + 1;             // 首次入房且没取名 → 发号
-    p.seq = room.seq;
-    p.name = '玩家' + room.seq + '号';
+    // 发号：取「当前最小空闲号」，而不是全局只增计数器。
+    //   原实现用 room.seq 单调递增 ⇒ 反复进出（网页端每次新标签页都是新 playerId）会把号顶到
+    //   「玩家6号 / 玩家7号」，而房间里明明只有几个人 —— 玩家看到的编号与实际人数对不上。
+    //   复用是安全的：① 号只在「仍占号的在册玩家」之间唯一（下面的 used 集合）；
+    //   ② 重连者因 p.name 已存在，早在上一行就 return 了，不会重新发号；
+    //   ③ 未选势力者离线即从 players 删除（见 ws.on('close')），号随之释放。
+    const used = new Set();
+    for (const k in room.players) { const q = room.players[k]; if (q !== p && q.seq) used.add(q.seq); }
+    let n = 1; while (used.has(n)) n++;
+    p.seq = n;
+    p.name = '玩家' + n + '号';
     return p.name;
   }
 

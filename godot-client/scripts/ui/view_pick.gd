@@ -23,9 +23,18 @@ static func render(ui: Dictionary, state: Dictionary,
 	Kit.clear(grid)
 	var fcs: Dictionary = state.get("factions", {}) as Dictionary
 	var my: String = Kit.to_str(state.get("yourFaction"))
+	# AI 编号：与对局内 view_factions 同一套算法（按 FKEYS 固定顺序数「非人类方」）——
+	#   原先本页写死「AI 托管」，同一个 AI 在选人页没编号、进对局后才有，两边对不上。
+	var ai_no: Dictionary = {}
+	var n: int = 0
+	for f: Variant in Kit.FKEYS:
+		var k: String = String(f)
+		if String((fcs.get(k, {}) as Dictionary).get("controller", "")) != "human":
+			n += 1
+			ai_no[k] = n
 	for f: Variant in Kit.FKEYS:
 		var key: String = String(f)
-		grid.add_child(_card(key, fcs.get(key, {}) as Dictionary, my, on_pick, on_unpick))
+		grid.add_child(_card(key, fcs.get(key, {}) as Dictionary, my, ai_no, on_pick, on_unpick))
 
 	# 底部动作区：房主（离线时就是自己）给「开始游戏」，其余给等待提示
 	var host: Node = ui.host_row
@@ -39,7 +48,7 @@ static func render(ui: Dictionary, state: Dictionary,
 		host.add_child(Kit.make_label("等待房主开始…", Kit.FS_BODY, false, Kit.INK3))
 
 
-static func _card(key: String, fc: Dictionary, my: String,
+static func _card(key: String, fc: Dictionary, my: String, ai_no: Dictionary,
 		on_pick: Callable, on_unpick: Callable) -> PanelContainer:
 	var color: String = Kit.faction_color(key)
 	var mine: bool = my == key
@@ -83,7 +92,7 @@ static func _card(key: String, fc: Dictionary, my: String,
 	v.add_child(extra_lbl)
 
 	# 状态行定高：选中态用粗体（同色描边实现）会比常规字高约 2px，不定高同样会撑歪卡片
-	var st: Label = Kit.make_label(_status(my, key, taken), Kit.FS_CAPTION, mine,
+	var st: Label = Kit.make_label(_status(my, key, taken, ai_no), Kit.FS_CAPTION, mine,
 		color if mine else Kit.INK3)
 	st.custom_minimum_size = Vector2(0, 20)
 	v.add_child(st)
@@ -102,9 +111,10 @@ static func _card(key: String, fc: Dictionary, my: String,
 	return card
 
 
-static func _status(my: String, key: String, taken: String) -> String:
+static func _status(my: String, key: String, taken: String, ai_no: Dictionary) -> String:
 	if my == key:
 		return "✓ 你执掌"
 	if taken != "":
 		return "玩家：" + taken
-	return "AI 托管"
+	# AI 也要报编号（与对局内 view_factions 的「AI N号」一致）—— 否则同局几个 AI 全叫「AI 托管」，分不清
+	return ("AI %d号 · 托管" % int(ai_no[key])) if ai_no.has(key) else "AI 托管"

@@ -148,7 +148,7 @@
 <body>
 <header>
   <h1>乱世五方 · 联机对局</h1>
-<span class="code" id="verTag" title="版本号（唯一来源：package.json）" style="background:#4a4340;">v1.3.2</span>
+<span class="code" id="verTag" title="版本号（唯一来源：package.json）" style="background:#4a4340;">v1.3.3</span>
   <a href="godot/" style="color:#f0c060;font-size:13px;margin-left:12px;text-decoration:none;border:1px solid #f0c060;padding:2px 8px;border-radius:4px;">Godot 版 →</a>
   <span class="code" id="hdrCode">房间：—</span>
   <span id="hdrFac" class="code">势力：未选</span>
@@ -228,6 +228,9 @@
   <div id="pick" class="card hidden">
     <h2>选择你要执掌的势力</h2>
     <div id="pickIdentity" class="rules" style="margin:4px 0 10px;"></div>
+    <!-- 改昵称：邀请链接是「点开即入房」，玩家没经过大厅的昵称框就进来了 ——
+         服务端会兜底发一个「玩家N号」，这里给一次现改的机会（留空不动）。 -->
+    <div class="sec">你的昵称：<input id="pickName" size="10" placeholder="留空则用「玩家N号」"><button id="pickNameBtn" style="margin-left:6px;">改名</button></div>
     <div id="facCards" class="fac-grid"></div>
     <div class="sec" id="hostStart" style="margin-top:12px;"></div>
   </div>
@@ -388,6 +391,16 @@ document.getElementById('joinBtn').onclick = () => {
   try { sessionStorage.removeItem('lswf'); } catch (e) {}
   roomId = null; playerId = null; outRestored = true;
   sendMsg({ t: 'join', roomId: code, name: document.getElementById('name').value.trim() || '玩家' });
+};
+// 选势力页改名：重发一次 join（带 playerId ⇒ 服务端认出原身份，只更新名字，不会换号/丢势力）。
+//   服务端 registerName() 对「给了真名」直接改名；留空则保持原样（不会退回编号）。
+document.getElementById('pickNameBtn').onclick = () => {
+  const v = document.getElementById('pickName').value.trim();
+  if (!v) { alert('请先填写昵称（留空不会改变现在的名字）'); return; }
+  if (!ws || ws.readyState !== 1) { alert('连接已断开，请稍候重试'); return; }
+  if (!roomId || !playerId) { alert('尚未入房，请重新加入'); return; }
+  document.getElementById('name').value = v;   // 与大厅昵称框保持一致
+  ws.send(JSON.stringify({ t: 'join', roomId, playerId, name: v }));
 };
 
 function saveSession() { try { sessionStorage.setItem('lswf', JSON.stringify({ roomId, playerId })); } catch (e) {} }
@@ -554,14 +567,27 @@ function showOmen(queue) {
   }, 3400);
 }
 
+// AI 编号：按 FKEYS5 固定顺序数「非人类方」—— 顺序稳定，编号才不会每回合乱跳。
+//   ⚠️ 选势力页与对局内**共用**这一套（原先选势力页写死「AI 托管」，
+//      同一个 AI 在选人页没编号、进对局后又有了，两边对不上）。
+function computeAiNo() {
+  const aiNo = {}; let n = 0;
+  FKEYS5.forEach(k => {
+    const fc = state && state.factions ? state.factions[k] : null;
+    if (fc && fc.controller !== 'human') { n++; aiNo[k] = n; }
+  });
+  return aiNo;
+}
+
 function renderPick() {
   const box = document.getElementById('facCards'); box.innerHTML = '';
+  const aiNo = computeAiNo();
   FKEYS5.forEach(f => {
     const fc = state.factions[f];
     const taken = fc.humanName;
     const mine = state.yourFaction === f;
     const div = document.createElement('div'); div.className = 'fac ' + f;
-    let statusTxt = taken ? ('玩家：' + taken) : 'AI 托管';
+    let statusTxt = taken ? ('玩家：' + taken) : (aiNo[f] ? `AI ${aiNo[f]}号 · 托管` : 'AI 托管');
     if (mine) statusTxt = '✓ 你执掌';
     div.innerHTML = `<h3>${fc.name}</h3><div class="res">人口 ${fc.pop} ｜ 粮 ${fc.food}<br>武 ${fc.weapon} ｜ 金 ${fc.gold}<br>声望 ${fc.prestige}${fc.spirit != null ? (' ｜ 精神 ' + fc.spirit + '/' + fc.spiritMax) : ''}${fc.silver != null ? (' ｜ 银票 ' + fc.silver + '/' + fc.silverMax) : ''}</div><div class="tag">${statusTxt}</div>`;
     if (!taken || mine) {
@@ -578,6 +604,12 @@ function renderPick() {
     const players = Object.values(state.factions || {}).filter(f => f.controller === 'human').map(f => f.humanName).filter(Boolean);
     idEl.innerHTML = `房间码 <b>${state.roomId || roomId || '—'}</b> ｜ 你的身份：<b style="color:${state.isHost ? '#2e8b57' : '#b8860b'}">${state.isHost ? '房主' : '加入者'}</b>`
       + ` ｜ 在座：${players.length ? players.join('、') : '仅你一人'}`;
+  }
+  // 昵称框只改 placeholder、不写 value —— 否则每次快照重绘都会冲掉玩家正在输入的内容
+  const pnEl = document.getElementById('pickName');
+  if (pnEl && !pnEl.value) {
+    const cur = (state.yourFaction && state.factions[state.yourFaction]) ? state.factions[state.yourFaction].humanName : '';
+    pnEl.placeholder = cur ? `当前：${cur}（可改）` : '留空则用「玩家N号」';
   }
   const hs = document.getElementById('hostStart'); hs.innerHTML = '';
   if (state.isHost) {
@@ -613,10 +645,9 @@ function renderMap() {
 
   function renderFacPanels() {
     const box = document.getElementById('facPanels'); box.innerHTML = '';
-    // AI 编号：按 FKEYS5 的固定顺序数「非人类方」—— 顺序稳定，编号才不会每回合乱跳。
+    // AI 编号与选势力页共用（见 computeAiNo）；
     //   人类那侧由服务端兜底命名（没取名 → 「玩家N号」），见 server.js 的 registerName()。
-    const aiNo = {}; let aiN = 0;
-    FKEYS5.forEach(k => { if (state.factions[k] && state.factions[k].controller !== 'human') { aiN++; aiNo[k] = aiN; } });
+    const aiNo = computeAiNo();
     FKEYS5.forEach(f => {
     const fc = state.factions[f];
     const dead = fc.alive === false;
