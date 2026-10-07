@@ -48,8 +48,15 @@ static func build(server_url: String, on_create: Callable, on_join: Callable) ->
 	v.add_child(Kit.hline())
 
 	# ── 左右两栏：创建 / 加入 ──
+	# 【命名提示·2026-10-07】原先这里 `name_edit.text = "玩家"` **预填**了「玩家」——
+	#   于是所有人默认同名，玩家根本意识不到"名字要自己填"，进局后满桌都是「玩家」。
+	#   改为留空 + 输入框下一行小字说明；服务端对空/「玩家」/「房主」一律按加入顺序发号。
 	var name_edit: LineEdit = Kit.make_line_edit("输入昵称，如 李想", 300)
-	name_edit.text = "玩家"
+	var name_box := VBoxContainer.new()
+	name_box.add_theme_constant_override("separation", Kit.SP_1)
+	name_box.add_child(name_edit)
+	name_box.add_child(Kit.make_label("建议填一个（留空则显示为「玩家N号」）",
+		Kit.FS_MICRO, false, Kit.INK3))
 	var code_edit: LineEdit = Kit.make_line_edit("ABCDE", 160, 18)
 	code_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_edit.max_length = 8
@@ -57,9 +64,9 @@ static func build(server_url: String, on_create: Callable, on_join: Callable) ->
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
 	row.add_child(_column("创建房间", "设好昵称后开房，把房间码发给同学",
-		name_edit, Kit.make_cta_btn("创建房间", on_create, ACCENT_CREATE)))
+		name_box, Kit.make_cta_btn("创建房间", on_create, ACCENT_CREATE)))
 	row.add_child(Kit.vline())
-	row.add_child(_column("加入房间", "输入房主给的房间码",
+	row.add_child(_column("加入房间", "输入房主给的房间码（昵称同样在左侧填写）",
 		code_edit, Kit.make_cta_btn("加入", on_join, ACCENT_JOIN)))
 	v.add_child(row)
 

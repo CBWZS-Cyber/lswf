@@ -175,9 +175,9 @@ function snapshot(room, yourFaction, isHost) {
     const t = raw == null ? '' : String(raw).trim();
     const named = t !== '' && !NAME_PLACEHOLDERS.has(t);
     const p = room.players[id] || (room.players[id] = {});
-    if (p.seq) { if (named) p.name = t; return p.name; }   // 重连：号已定
-    if (named) { p.name = t; return p.name; }               // 本人取了名 → 直接用
-    room.seq = (room.seq || 0) + 1;                         // 没取名 → 发号
+    if (named) { p.name = t; return p.name; }   // 给了真名（含重连改名）→ 用它
+    if (p.name) return p.name;                  // 没给真名但已有名字（编号或旧真名）→ 保持不变
+    room.seq = (room.seq || 0) + 1;             // 首次入房且没取名 → 发号
     p.seq = room.seq;
     p.name = '玩家' + room.seq + '号';
     return p.name;
@@ -428,7 +428,11 @@ wss.on('connection', ws => {
       const rec = room.players[id];
       if (rec) {
         rec.offline = false;
-        if (m.name) rec.name = m.name;
+        // ⚠️ 这里原有一行 `if (m.name) rec.name = m.name;` —— 2026-10-07 删除，它是「玩家N号变回玩家」的元凶：
+        //   网页端 join 时若昵称留空，会**兜底传字面量 '玩家'**（index.html），于是 m.name 恒为真值，
+        //   刚由 registerName() 发好的「玩家N号」被这行当场覆盖成「玩家」。
+        //   房主走 create 分支不受影响 ⇒ 症状正是"我是玩家1号，其余人都叫玩家"。
+        //   改名/改号本来就在上面的 registerName(room, id, m.name) 里统一处理了，此处重复且有害。
         if (rec.faction && FKEYS.includes(rec.faction) && room.human[rec.faction] == null) {
           room.human[rec.faction] = id;
           room.game.factions[rec.faction].controller = 'human';

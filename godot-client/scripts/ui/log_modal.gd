@@ -4,7 +4,7 @@ extends RefCounted
 ## 【为什么需要】右栏固定 340px、小字，长句（天命垂示、多因素结算）挤在里面看不全；
 ##   玩家想回头看"上回合到底发生了什么"时没有别的去处。
 ##
-## 【内容口径】与 view_log.gd 完全一致：倒序（最新在上）、只显示快照携带的最近 40 行。
+## 【内容口径】与 view_log.gd 完全一致：**正序（最新在最下）**、只显示快照携带的最近 40 行。
 ##   引擎侧的完整历史不在快照里（避免每回合广播整局），所以弹层也无法显示得更多 ——
 ##   底部那行说明就是给玩家交代这件事，免得他以为是弹层做少了。
 
@@ -76,11 +76,12 @@ static func refresh(ui: Dictionary, state: Dictionary) -> void:
 	if lines.is_empty():
 		box.add_child(Kit.make_label("暂无战报。", LINE_FONT_SIZE, false, Kit.INK3))
 		return
-	# 最新在上（与 view_log.gd 同口径）
-	for i: int in range(lines.size() - 1, -1, -1):
+	# 最新在下（与 view_log.gd 同口径）：正序画 + 自动滚到底，开弹层即见最新一条
+	for i: int in range(lines.size()):
 		var l: Label = Kit.make_label(Kit.to_str(lines[i]), LINE_FONT_SIZE)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(l)
+	Kit.scroll_to_bottom(box)
 
 
 static func open(ui: Dictionary, state: Dictionary) -> void:

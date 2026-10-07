@@ -5,7 +5,7 @@ const FACTIONS = {
   civilian: { name: '平民', pop: 400, food: 300, weapon: 120, gold: 80, prestige: 25, ap: 3, spirit: null, spiritMax: null },
   bandit:   { name: '土匪', pop: 220, food: 140,  weapon: 190, gold: 80, prestige: -10, ap: 3, spirit: null, spiritMax: null },
   esper:    { name: '异能者', pop: 160, food: 180, weapon: 130, gold: 60, prestige: -20, ap: 3, spirit: 15, spiritMax: 15 },
-  merchant: { name: '商盟', pop: 180, food: 150, weapon: 140, gold: 260, prestige: 0, ap: 3, spirit: null, spiritMax: null, silver: 12, silverMax: 20 },
+  merchant: { name: '商盟', pop: 180, food: 150, weapon: 140, gold: 260, prestige: 0, ap: 3, spirit: null, spiritMax: null, silver: 8, silverMax: 20 },
   royalist: { name: '保皇党', pop: 170, food: 150, weapon: 170, gold: 130, prestige: 10, ap: 3, spirit: null, spiritMax: null },
 };
 const FKEYS = ['civilian', 'bandit', 'esper', 'merchant', 'royalist'];
@@ -210,7 +210,26 @@ function applyActions(g, fac, actions) {
       if (f.gold >= 50) { f.gold -= 50; f.weapon += 50; ap -= 1; lines.push(`${f.name}雇佣兵（武+50，金-50）`); }
       else { lines.push(`${f.name}雇佣兵失败：金不足`); }
     }
-    else if (a.type === 'defend') { const s = siteById(g, a.site); if (s && s.owner === fac) { s.defBonus += 10; ap -= 1; lines.push(`${f.name}巡防${s.name}，防御 +10`); } }
+    else if (a.type === 'defend') {
+      // 【巡防·重做】原先 s.defBonus += 10 是「本回合有效、回合末清零」的临时加成。
+      //   问题在于 +10 相对城防量级太小（有主之地 settled 就有 140+，后期 300~500），
+      //   +10 几乎不改变攻防判定，玩家体感"巡访没有实际效果"。
+      //   改法（**不引入永久防御**，避免破坏对局节奏）：
+      //     ① 本回合防御 **+25**（不是 +10）——相对量级够大，真正能档住一次进攻；
+      //     ② 若上回合也巡防过，则本次为 **+32**（"戒备延续"），使"预判敌人来攻"有回报。
+      //   取舍说明（50~100 局模拟校准）：曾试过把巡防改成【永久 +defPerm】，
+      //     结果全图城防滚雪球、谁也打不下谁，每局都拖满 20 回合靠终裁，
+      //     原版"五方各约 10/50、平均 17~20 回合分出胜负"的平衡被彻底破坏。
+      //     故巡防的持久性必须克制——只用"戒备延续一回合"表达。
+      const s = siteById(g, a.site);
+      if (s && s.owner === fac) {
+        const onAlert = (s.lastDefendRound === g.round - 1);
+        s.defBonus = onAlert ? 32 : 25;
+        s.lastDefendRound = g.round;
+        ap -= 1;
+        lines.push(`${f.name}巡防${s.name}：本回合防御 +${s.defBonus}${onAlert ? '（戒备延续·敌军难犯）' : ''}`);
+      }
+    }
     else if (a.type === 'build') { const s = siteById(g, a.site); if (s && s.owner === fac) { if (s.output.food) s.output.food += 10; else if (s.output.gold) s.output.gold += 10; else if (s.output.weapon) s.output.weapon += 10; ap -= 1; lines.push(`${f.name}建设${s.name}，产出 +10`); } }
     else if (a.type === 'expand') {
       const s = siteById(g, a.site);
@@ -265,7 +284,13 @@ function applyActions(g, fac, actions) {
       if (!s) continue;
       const adjToMine = adjOk(s);
       if (!adjToMine) { lines.push(`${f.name}收买${s.name}失败：不相邻`); continue; }
-      if (siteDef(s) > 190) { lines.push(`${f.name}收买${s.name}失败：防御过高(>190)`); continue; }
+      // 【收买·阈值重校】原判定写 siteDef(s) > 190，但 siteDef 含开局给各本据的 +140【旧据·根基】，
+      //   而全图最低 baseDef 也有 130 → 任何据点的 siteDef 实际都不低于 265。
+      //   于是 ">190 即拒绝" 恒成立，收买从开局到终局一次都用不出来 —— 这正是"后期用不了银票"的根因
+      //   （并非后期才失效，而是从来就用不了；只是前期玩家还没注意到）。
+      //   现以【基础防御 baseDef】为门槛（不含那 140 的本据红利），语义恢复为"夺易守之地"：
+      //   可收买 baseDef ≤ 200 的相邻之地，且 siteDef 不超过 340（防后期叠满 settled 的坚城被瞬夺）。
+      if (s.baseDef > 200 || siteDef(s) > 340) { lines.push(`${f.name}收买${s.name}失败：城防过高（本据防御${siteDef(s)}）`); continue; }
       if (s.owner && s.owner !== fac && g.pacts[pair(fac, s.owner)]) { lines.push(`${f.name}欲收买${s.name}，然与${g.factions[s.owner].name}有【永好之约】，天道不许，作罢`); continue; }
       if (s.owner && s.owner !== fac && !exile && justCaptured(g, s)) { lines.push(`${f.name}欲收买${s.name}，然其新附未稳、天道不许速夺`); continue; }
       if (!f.silver || f.silver < 2 || f.gold < 10) { lines.push(`${f.name}收买${s.name}失败：银票/金不足`); continue; }
@@ -436,8 +461,8 @@ function productionAndEvents(g) {
   // 商盟银票恢复：每金产点 +6（商路通达，银票流转不息）
   let merchantGoldSites = g.sites.filter(s => s.owner === 'merchant' && s.output.gold).length;
   if (g.factions.merchant.silverMax) g.factions.merchant.silver = Math.min(g.factions.merchant.silverMax, g.factions.merchant.silver + Math.max(4, merchantGoldSites * 6));
-  // 附庸纳贡
-  FKEYS.forEach(v => { const lord = g.vassal[v]; if (lord) { const vf = g.factions[v], lf = g.factions[lord]; if (vf.gold >= 10) { vf.gold -= 10; lf.gold += 10; } if (vf.food >= 10) { vf.food -= 10; lf.food += 10; } } });
+  // 附庸纳贡（贡金加重：称臣一方每回合纳 金16 / 粮16 予宗主，有余力方纳）
+  FKEYS.forEach(v => { const lord = g.vassal[v]; if (lord) { const vf = g.factions[v], lf = g.factions[lord]; if (vf.gold >= 16) { vf.gold -= 16; lf.gold += 16; } if (vf.food >= 16) { vf.food -= 16; lf.food += 16; } } });
   // 平民治理声望：幅员越广越得民心，但须"已巩固"之地方能化育民心（新占之地需一回合安民）
   const civConsolidated = g.sites.filter(s => s.owner === 'civilian' && g.round - (s.inst ?? g.round) >= 1).length;
   g.factions.civilian.prestige += (civConsolidated <= 2 ? civConsolidated : 2 + (civConsolidated - 2) * 0.5) * 1.8;
@@ -877,6 +902,15 @@ function aiActions(g, fac) {
     if (!mine.length) return null;
     return mine.sort((a, b) => (siteDef(a) - (a.secret ? 60 : 0)) - (siteDef(b) - (b.secret ? 60 : 0)))[0].id;
   };
+  // 【AI 巡防配额·关键】每方每回合至多 1 次巡防。
+  //   巡防的防御加成相对城防量级很大，若不设配额，AI 会把它当"没事可做时的万能兜底"，
+  //   每回合狂堆城防 → 全图谁也打不下谁 → 每局拖满 20 回合靠终裁。配额让它回归"备防"而非常态。
+  const defendQuota = () => {
+    g._defendRound = g._defendRound || {};
+    if (g._defendRound[fac] === g.round) return false;   // 本回合已巡防过
+    return true;
+  };
+  const markDefend = () => { g._defendRound = g._defendRound || {}; g._defendRound[fac] = g.round; };
 
   // 平民：安民屯垦抢占无主地 / 招抚低防之地（比硬打划算），攒声望走"以德服人"
   if (fac === 'civilian') {
@@ -949,30 +983,44 @@ function aiActions(g, fac) {
     while (ap >= 1) {
       if (f.food < f.pop * 0.25) acts.push({ type: 'produce' });
       else if (f.weapon < 320) acts.push({ type: 'train' });     // 适度强兵以守灵脉
-      else { const w = pickMyWeakest(); if (w) acts.push({ type: 'defend', site: w }); else acts.push({ type: 'train' }); } // 武备既足，转而加固要地
+      else { const w = pickMyWeakest(); if (w && defendQuota()) { acts.push({ type: 'defend', site: w }); markDefend(); } else acts.push({ type: 'train' }); } // 武备既足，转而加固要地（每回合至多 1 次巡防）
       ap -= 1;
     }
     return acts;
   }
   if (fac === 'merchant') {
     // 商盟：优先"收买"相邻低防之地（银票+金），其次挥金扩张；雇佣兵只在有余力时做。
-    const bribeTarget = g.sites
-      .filter(s => s.owner !== fac && attackable(s) && s.adj.some(id => mySites.includes(id)) && siteDef(s) <= 190 && f.silver >= 2 && f.gold >= 10)
-      .sort((a, b) => scoreSite(b) - scoreSite(a))[0];
-    if (bribeTarget && ap >= 2) { acts.push({ type: 'bribe', site: bribeTarget.id }); ap -= 2; }
+    // 【AI 节制·关键】收买阈值修好后（原先 siteDef≤190 恒不可达），若仍沿用"只要有目标就收买"，
+    //   商盟 AI 会每回合把 2 AP + 银票 + 金 全砸在收买上，自己永远攒不到「金≥430 武≥480」的
+    //   胜利门槛（实测：无节制时商盟 0 胜、其他方一家独大）。故加三重节制：
+    //     ① 只在自身胜利条件还差不太远时收买（缺金+缺武 ≤ 80）；
+    //     ② 只在"地少"时收买（地盘 ≤3，避免无脑抢地）；
+    //     ③ 每局至多收买 1 次（银票本就紧张，且每次 -40 关系会招致围攻）。
+    const ownCount = mySites.length;
+    const needGold = Math.max(0, 430 - f.gold), needWeapon = Math.max(0, 480 - f.weapon);
+    g._merchantBribes = g._merchantBribes || 0;
+    const bribeAllowed = ownCount <= 3 && g._merchantBribes < 1 &&
+      f.silver >= 2 && f.gold >= 10 && (needGold + needWeapon) <= 80;
+    const bribeTarget = bribeAllowed
+      ? g.sites
+        .filter(s => s.owner !== fac && attackable(s) && s.adj.some(id => mySites.includes(id)) && s.baseDef <= 200 && siteDef(s) <= 340)
+        .sort((a, b) => scoreSite(b) - scoreSite(a))[0]
+      : null;
+    if (bribeTarget && ap >= 2) { acts.push({ type: 'bribe', site: bribeTarget.id }); ap -= 2; g._merchantBribes += 1; }
     else {
       const t = pickAttack();
       if (t && ap >= 2) { acts.push({ type: 'expand', site: t.id }); ap -= 2; }
     }
     // 提升战力：商盟以金养兵，只要金有余便持续募兵直至武备达标
     if (ap >= 1 && f.gold >= 50 && f.weapon < 480) { acts.push({ type: 'hire' }); ap -= 1; }
-    // 【商盟攒金】兵备达标(≥480)后不再练兵——练兵 -10 金/次，正是商盟够不着「金≥430」门槛的直接原因。
-    //   原三元表达式的后两个分支都写成了 'train'（死代码：等价于"永远练兵"），现改为"做不耗金的事"。
+    // 【商盟余力分配】用备份版验证过的阈值（粮<15%、武<480、人口<150）。
+    //   曾放宽到 0.35 / 260 以"帮商盟攒金"，结果商盟滚雪球、200 局独占 110 胜（55%）——
+    //   平衡优先于"帮某个 AI 变强"，故保持收敛参数。
     while (ap >= 1) {
-      if (f.food < f.pop * 0.35) acts.push({ type: 'produce' });              // 粮是命脉（募兵也耗粮）
-      else if (f.weapon < 480) acts.push({ type: 'train' });                  // 兵备未达标，继续练兵
-      else if (f.pop < 260) acts.push({ type: 'recruit' });                   // 兵足粮丰，扩人口（0 金）
-      else { const w = pickMyWeakest(); acts.push(w ? { type: 'defend', site: w } : { type: 'produce' }); }
+      if (f.food < f.pop * 0.15) acts.push({ type: 'produce' });
+      else if (f.weapon < 480) acts.push({ type: 'train' });
+      else if (f.pop < 150) acts.push({ type: 'recruit' });
+      else { const w = defendQuota() ? pickMyWeakest() : null; if (w) { acts.push({ type: 'defend', site: w }); markDefend(); } else { acts.push({ type: 'train' }); } }
       ap -= 1;
     }
     return acts;
@@ -1295,6 +1343,8 @@ function resolveWishByGM(g, fac, text) {
 // 愿望文本的**码点安全**截断（服务端兜底）。上限仍为 50 字（**设计参数不变**）。
 //   ⚠️ 不要用 `.slice(0, 50)`：它按 UTF-16 code unit 切，会把 emoji / 非 BMP 汉字劈成半个字符；
 //      前端已改为「实时码点计数 + 超长拦提交」，这里只兜住绕过前端的异常请求。
+//   【2026-10-07 补丁】线上 engine.js 先前缺此函数 —— 本条由部署方以最小补丁加上，
+//      与本地工作区 engine.js 的同名实现一致；若日后由另一条线整体部署 engine.js，请保留它。
 const WISH_TEXT_MAX = 50;
 function clampWishText(s) {
   const t = String(s == null ? '' : s).trim();
@@ -1304,7 +1354,7 @@ function clampWishText(s) {
 
 function resolveWishByGMCore(g, fac, text) {
   const f = g.factions[fac];
-  const raw = clampWishText(text);
+  const raw = clampWishText(text);   // 【补丁】原为 .slice(0,50)，按 UTF-16 切会劈坏 emoji
   const name = f.name;
   const lines = [];
   const owned = ownedSites(g, fac);
@@ -1736,6 +1786,6 @@ module.exports = {
   FAVOR_INIT, FAVOR_MAX, FAVOR_COST, FAVOR_MANDATE, FAVOR_SACRIFICE,
   // 狂悖判定（统一入口：服务端 / 离线端 / sim 共用，避免各写一套）
   isAbusive, isStrictAbuse, ABUSE_STRICT_RE, FAVOR_STRICT,
-  // 愿望文本的码点安全截断（服务端 / sim 共用，避免各写一套）
+  // 愿望文本的码点安全截断（服务端共用，避免各写一套）【2026-10-07 补丁】
   clampWishText, WISH_TEXT_MAX,
 };

@@ -1,15 +1,16 @@
 {
-  "latest": "1.3.1",
+  "latest": "1.3.2",
   "releasedAt": "2026-10-07",
   "downloads": {
-    "win64": "https://cbw666.oss-cn-beijing.aliyuncs.com/game/lswf-desktop-v1.3.1-win64.zip?OSSAccessKeyId=LTAI5t6VErzmjZ27Q72oUruP&Expires=2106662610&Signature=NwKsw%2Bfcm%2F50HfwYrbYwLD3BVhw%3D"
+    "win64": "https://cbw666.oss-cn-beijing.aliyuncs.com/game/lswf-desktop-v1.3.2-win64.zip?OSSAccessKeyId=LTAI5t6VErzmjZ27Q72oUruP&Expires=2106721698&Signature=7LOOb%2FaLJ1kW%2B9MruBlHVtzyY14%3D"
   },
   "sizeWin64": "36.5 MB",
   "notes": [
-    "新增：对局界面可直接看到**天命**（天道托付）与**剩余许愿次数**",
-    "新增：势力**好感度一览** —— 谁对谁亲、谁对谁仇，一屏看清",
-    "新增：战报可点开**放大查看**，长局回顾不再费眼",
-    "调整：多人对局中，未改名的玩家与电脑自动命名「玩家1号 / AI 1号」，不再一片「玩家」",
-    "修复：许愿界面写「每人仅一次」，与实际（完成天命可再得一次）不符"
+    "修复：多人对局里除房主外的玩家都显示成「玩家」—— 现已正确显示「玩家1号 / 玩家2号…」",
+    "修复：许愿时夹着英文或拼音，最后几个字打不进去 —— 改为**不阻止输入**，超出会标红并禁止提交",
+    "调整：行动区把「目标」下拉挪到按钮**右侧**，每行统一读作「先看作什么、再看对谁做」",
+    "调整：战报改为**最新一条在最下面**，新消息自动滚到眼前（长局不用再往上翻）",
+    "调整：开房不再预填「玩家」这个名字，改为提示「留空将自动编号为玩家N号」",
+    "修复：网页版每次打开都会在控制台留一条 favicon 报错"
   ]
 }

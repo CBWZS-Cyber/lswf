@@ -19,6 +19,9 @@ static func render(ui: Dictionary, state: Dictionary) -> void:
 		box.add_child(Kit.make_label("暂无战报 · 点地图上的据点，或用行动台添加动作",
 			LINE_FONT_SIZE, false, Kit.INK3))
 		return
-	# 最新在上：快照的 log 是「旧的在前」，倒序画才符合"刚发生的事在最上面"
-	for i: int in range(lines.size() - 1, -1, -1):
+	# 最新在下：快照的 log 是「旧的在前」，**正序**画 → 刚发生的事落在最下面，
+	#   符合"从上往下读"的直觉（2026-10-07 由倒序改为正序，用户要求）。
+	for i: int in range(lines.size()):
 		box.add_child(Kit.make_label(Kit.to_str(lines[i]), LINE_FONT_SIZE))
+	# 正序后自动滚到底 —— 否则条数一多，最新那条落在可视区外，得手动往下拉
+	Kit.scroll_to_bottom(box)

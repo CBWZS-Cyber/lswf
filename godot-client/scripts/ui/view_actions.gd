@@ -1,7 +1,11 @@
 ## 行动台（对局界面左下的动作选择区）—— 从 main.gd 抽出。
 ##
-## 抽出的动机只是「让 main 回到编排职责」。**行为、按钮、文案、布局一律照搬**，
-## 未做任何设计改动；`tests/exile_ui_check.gd` 的 7 项断言就是它的回归网。
+## 抽出的动机只是「让 main 回到编排职责」。抽出时**行为、按钮、文案、布局一律照搬**；
+##   2026-10-07 按用户要求改了**一处布局**（见下），`tests/exile_ui_check.gd` 的 7 项断言仍是回归网。
+##
+## 🔴 【布局铁律】每个动作 = 「[按钮][它的选项下拉…]」，**按钮恒在左、下拉恒在右**，
+##   与网页版 index.html 的 `grp()`（`wrap.appendChild(b)` 先于 selList）同一条规范。
+##   早先这里下拉在按钮左边，玩家读不出来"这个选项属于哪个按钮"—— 2026-10-07 统一。
 ##
 ## 入口：`render(ui, state, acts, cb)`
 ##   · acts —— 本回合已排的行动（Array，引用类型；本模块**只读**它）
@@ -76,27 +80,34 @@ static func render(ui: Dictionary, state: Dictionary, acts: Array, cb: Dictionar
 	if owned.size() > 0:
 		var r := act_row("城防")
 		var s_def := site_option(owned)
-		r.add_child(s_def)
 		r.add_child(Kit.make_btn("巡防 +10", func() -> void:
 			add_cb.call({"type": "defend", "site": sel_id(s_def)})))
+		r.add_child(s_def)
 		var s_bld := site_option(owned)
-		r.add_child(s_bld)
 		r.add_child(Kit.make_btn("建设 +10 产出", func() -> void:
 			add_cb.call({"type": "build", "site": sel_id(s_bld)})))
+		r.add_child(s_bld)
 		ui.act_box.add_child(r)
 
 	if exp_opts.size() > 0:
 		var r2 := act_row("扩张")
 		var s_exp := site_option(exp_opts)
-		r2.add_child(s_exp)
 		r2.add_child(Kit.make_btn("扩张", func() -> void:
 			add_cb.call({"type": "expand", "site": sel_id(s_exp)})))
+		r2.add_child(s_exp)
+		# 安民 / 劫掠各有**自己的**城池下拉（原先与「扩张」共用同一个）：
+		#   ① 与网页版 `grp()` 的「每个按钮配自己的选项」对齐；② 玩家可以一次扩张甲城、
+		#   又劫掠乙城，不必被迫二选一。
 		if my == "civilian":
+			var s_set := site_option(exp_opts)
 			r2.add_child(Kit.make_btn("安民(人口70粮35)", func() -> void:
-				add_cb.call({"type": "settle", "site": sel_id(s_exp)})))
+				add_cb.call({"type": "settle", "site": sel_id(s_set)})))
+			r2.add_child(s_set)
 		if my == "bandit":
+			var s_raid := site_option(exp_opts)
 			r2.add_child(Kit.make_btn("劫掠(武15声望5)", func() -> void:
-				add_cb.call({"type": "raid", "site": sel_id(s_exp)})))
+				add_cb.call({"type": "raid", "site": sel_id(s_raid)})))
+			r2.add_child(s_raid)
 		ui.act_box.add_child(r2)
 
 	if my == "esper":
@@ -104,15 +115,15 @@ static func render(ui: Dictionary, state: Dictionary, acts: Array, cb: Dictionar
 		var spells := Kit.make_option(132)
 		spells.add_item("落雷 +30 进攻", 0)
 		spells.add_item("慑魂 -20 防御", 1)
-		r3.add_child(spells)
 		var s_cast := site_option(sites)
-		r3.add_child(s_cast)
 		r3.add_child(Kit.make_btn("施术", func() -> void:
 			add_cb.call({
 				"type": "cast",
 				"spell": "thunder" if spells.selected == 0 else "terror",
 				"site": sel_id(s_cast),
 			})))
+		r3.add_child(spells)
+		r3.add_child(s_cast)
 		ui.act_box.add_child(r3)
 
 	if my == "merchant":
@@ -124,9 +135,9 @@ static func render(ui: Dictionary, state: Dictionary, acts: Array, cb: Dictionar
 				free_opts.append(s)
 		if free_opts.size() > 0:
 			var s_bribe := site_option(free_opts)
-			r4.add_child(s_bribe)
 			r4.add_child(Kit.make_btn("收买(银票2金10)", func() -> void:
 				add_cb.call({"type": "bribe", "site": sel_id(s_bribe)})))
+			r4.add_child(s_bribe)
 		ui.act_box.add_child(r4)
 
 	if my == "royalist":
@@ -137,9 +148,9 @@ static func render(ui: Dictionary, state: Dictionary, acts: Array, cb: Dictionar
 		if free_neutral.size() > 0:
 			var r5 := act_row("诏令")
 			var s_dec := site_option(free_neutral)
-			r5.add_child(s_dec)
 			r5.add_child(Kit.make_btn("诏令(金35)", func() -> void:
 				add_cb.call({"type": "decree", "site": sel_id(s_dec)})))
+			r5.add_child(s_dec)
 			ui.act_box.add_child(r5)
 
 	var r6 := act_row("外交")
@@ -152,13 +163,13 @@ static func render(ui: Dictionary, state: Dictionary, acts: Array, cb: Dictionar
 	for f in Kit.FKEYS:
 		if f != my:
 			tgs.add_item(Kit.FNAME[f])
-	r6.add_child(cmds)
-	r6.add_child(tgs)
 	r6.add_child(Kit.make_btn("外交", func() -> void:
 		add_cb.call({
 			"type": "diplo", "cmd": CMD[cmds.selected][0],
 			"target": Kit.FKEYS.filter(func(x): return x != my)[tgs.selected],
 		})))
+	r6.add_child(cmds)
+	r6.add_child(tgs)
 	ui.act_box.add_child(r6)
 
 	for a in acts:

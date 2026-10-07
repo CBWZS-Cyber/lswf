@@ -12,7 +12,7 @@ config_version=5
 
 config/name="乱世"
 config/description="乱世五方：开始界面选择联机模式（连 Node 权威服务端）或离线模式（本地规则引擎单机对 AI）。"
-config/version="1.3.1"
+config/version="1.3.2"
 run/main_scene="res://scenes/start_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 

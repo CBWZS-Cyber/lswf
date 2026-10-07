@@ -436,3 +436,16 @@ static func style_popup(pm: PopupMenu) -> void:
 ## CJK 字数（许愿限 50 字用）。按 Unicode 码点计，避免把一个汉字算成多字节。
 static func cjk_len(s: String) -> int:
 	return s.length()
+
+
+## 把 box 所在的 ScrollContainer 滚到底部。
+## 【用途】战报日志按**正序**渲染（旧的在前、最新一条在最下面）—— 内容一多，
+##   最新那条会落到可视区外，玩家得手动往下拉。这里在每次重绘后把滚动条推到底。
+## 【为什么 set_deferred】子节点是刚 add_child 的，容器要到下一帧才重算高度；
+##   同一帧里直接设 scroll_vertical 会被当作"超出最大值"而失效。
+static func scroll_to_bottom(box: Node) -> void:
+	if box == null:
+		return
+	var p: Node = box.get_parent()
+	if p is ScrollContainer:
+		(p as ScrollContainer).set_deferred("scroll_vertical", 1 << 30)

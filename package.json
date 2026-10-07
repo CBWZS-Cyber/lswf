@@ -1,6 +1,6 @@
 {
   "name": "triple-rivals",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "乱世五方 · 五方回合制策略（Node.js + WebSocket 联机）",
   "main": "server.js",
   "scripts": {

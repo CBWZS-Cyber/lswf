@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 空 favicon：不给浏览器留"找 /favicon.ico"的机会 —— 否则每个访客的控制台都挂一条 404 -->
+<link rel="icon" href="data:,">
 <title>乱世五方 · 联机对局</title>
 <style>
   * { box-sizing: border-box; }
@@ -17,6 +19,8 @@
   button:hover { background: #564a30; }
   button:disabled { background: #b9b2a3; cursor: not-allowed; }
   .sec { margin-bottom: 10px; }
+  /* 一行灰色小注（如昵称框后的「不填则显示为玩家N号」）——别抢正文的注意力 */
+  .hint { margin-left: 8px; font-size: 12px; color: #8d8878; }
   input, select { padding: 6px 8px; border: 1px solid #c9c2b2; border-radius: 6px; font-size: 14px; }
   .hidden { display: none; }
   /* 战报放大弹层：右侧那条日志栏太窄，长句（天命垂示 / 多因素结算）看不全。
@@ -144,7 +148,7 @@
 <body>
 <header>
   <h1>乱世五方 · 联机对局</h1>
-<span class="code" id="verTag" title="版本号（唯一来源：package.json）" style="background:#4a4340;">v1.3.1</span>
+<span class="code" id="verTag" title="版本号（唯一来源：package.json）" style="background:#4a4340;">v1.3.2</span>
   <a href="godot/" style="color:#f0c060;font-size:13px;margin-left:12px;text-decoration:none;border:1px solid #f0c060;padding:2px 8px;border-radius:4px;">Godot 版 →</a>
   <span class="code" id="hdrCode">房间：—</span>
   <span id="hdrFac" class="code">势力：未选</span>
@@ -159,7 +163,7 @@
   <!-- 大厅 -->
   <div id="lobby" class="card">
     <h2>进入对局</h2>
-    <div class="sec">你的昵称：<input id="name" placeholder="留空则显示为「玩家N号」"></div>
+    <div class="sec">你的昵称：<input id="name" placeholder="建议填写，如 李想"><span class="hint">不填则显示为「玩家N号」</span></div>
     <div class="sec">
       <button id="createBtn">创建房间（你当房主）</button>
       <span style="margin:0 10px;color:#888;">或</span>

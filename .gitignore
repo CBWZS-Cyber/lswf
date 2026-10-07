@@ -20,6 +20,7 @@ export_credentials.cfg
 # ── 本地备份 / 临时文件 ──
 *.local-bak-*
 *.local-bak
+_review/_backup_*/
 *.tmp
 *.log
 *~
