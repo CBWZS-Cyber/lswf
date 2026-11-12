@@ -76,7 +76,10 @@ static func build(ui: Dictionary, ctx: Dictionary) -> Control:
 	map_hold.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_hold.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_hold.clip_contents = true
-	map_hold.custom_minimum_size = Vector2(0, 300)
+	# 【像素预算】300 → 210：加入「麾下将领」面板后总高超出视口，行动台被挤出窗口。
+	#   地图是**等比自适应**的（见 main._refit_map），放宽下限只会让它在小窗口下多缩一点，
+	#   而行动台被挤出去是"够不着"—— 前者是观感，后者是可用性，故让地图退一步。
+	map_hold.custom_minimum_size = Vector2(0, 210)
 	# ⚠️ Godot 4 里控件的尺寸信号是 `resized`（`size_changed` 是 Godot 3 的名字；
 	#    只有 `Window` 还叫 size_changed）。写错会让本函数整个中断。
 	map_hold.resized.connect(ctx["on_map_resized"])
@@ -87,6 +90,16 @@ static func build(ui: Dictionary, ctx: Dictionary) -> Control:
 	ui.map_area = area
 	map_hold.add_child(area)
 	lcol.add_child(mp)
+
+	# 【回合战报】紧贴地图下方的一条摘要。
+	#   来源是引擎的 buildReport（engine.js）：从本回合新增日志里按「胜负/覆灭/攻占/失利/流亡/天命」
+	#   筛出 3~8 条，随快照的 `report` 字段下发。
+	#   与右栏「战报日志」是互补关系：那边是全量流水（最近 40 行），这边只答"这回合最大的几件事"。
+	#   无战报时整条隐藏（visible=false），不占版面 —— 旧服务端不下发该字段时也不会留白条。
+	ui.report_box = Kit.make_panel()
+	ui.report_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui.report_box.visible = false
+	lcol.add_child(ui.report_box)
 
 	# 右栏＝信息栏：**固定宽度**，避免每回合数字变化把布局推来推去
 	var rcol := VBoxContainer.new()
@@ -144,6 +157,10 @@ static func build(ui: Dictionary, ctx: Dictionary) -> Control:
 	ui.rel_box = rbox
 	rv.add_child(rbox)
 	rcol.add_child(rp)
+
+	# ③ 麾下将领（指挥官系统）：夹在地图与行动台之间 —— 将领是"我的兵"，与"这回合做什么"
+	#    同属一件事；右列已被天命/五方/好感/战报占满。引擎关闭指挥官时整块隐藏（见 view_commanders）。
+	lcol.add_child(commander_bar(ui, ctx))
 
 	# ③ 行动台：挂在左列、紧贴地图下方 —— 玩家不必在地图与页面底部之间来回扫视
 	lcol.add_child(action_bar(ui, ctx))
@@ -285,3 +302,36 @@ static func refresh_wish_count(ui: Dictionary) -> void:
 	cnt.add_theme_color_override("font_color", Color(Kit.DANGER) if over else Color(Kit.INK2))
 	if is_instance_valid(ui.get("wish_go")):
 		(ui.wish_go as Button).disabled = over
+
+
+## ④ 麾下将领：只搭壳（标题 + 说明 + 容器），内容由 view_commanders.gd 按 state 画。
+## 【为什么是「壳」】将领数据全在快照里、且会随回合变 —— 交给视图渲染；
+##   这里只保证「引擎关闭指挥官（commandersEnabled=false）时整块（含标题）不出现」。
+## 【为什么标题与卡**并排**】初版是标题独占一行、两张大卡另起一行，面板高 176px ——
+##   实测把行动台整个挤出了窗口。并排后高度降到约 105px，这是"像素预算"下的唯一活路。
+static func commander_bar(ui: Dictionary, ctx: Dictionary) -> Control:
+	var panel := Kit.make_panel()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui.cmd_panel = panel
+
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", Kit.SP_3)
+	panel.add_child(h)
+
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 0)
+	head.custom_minimum_size = Vector2(176, 0)
+	head.add_child(Kit.make_label("麾下将领", 15, true))
+	ui.cmd_note = Kit.make_label("", Kit.FS_MICRO, false, Kit.INK3)
+	(ui.cmd_note as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(ui.cmd_note)
+	h.add_child(head)
+
+	# 两张将领卡并排（窄屏自动折行）—— 流式布局，不写死列数
+	var box := HFlowContainer.new()
+	box.add_theme_constant_override("h_separation", Kit.SP_4)
+	box.add_theme_constant_override("v_separation", Kit.SP_2)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui.cmd_box = box
+	h.add_child(box)
+	return panel

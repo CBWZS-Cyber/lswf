@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 // siteDef / actionCost / applyLLMVerdict 从引擎取，避免服务端自带一份副本而与引擎漂移
-const { createGame, resolveRound, aiActions, FKEYS, SITES, mergeFaction, checkVictory, checkElimination, resolveWishByGM, siteDef, actionCost, applyLLMVerdict, ABUSE_RE, aiWishText, consumeWish, refundWish, favorOf, isAbusive, isStrictAbuse, clampWishText } = require('./engine');
+const { AI_LEVELS, AI_LEVEL_NAME, createGame, resolveRound, aiActions, FKEYS, SITES, mergeFaction, checkVictory, checkElimination, resolveWishByGM, siteDef, actionCost, applyLLMVerdict, ABUSE_RE, aiWishText, consumeWish, refundWish, favorOf, isAbusive, isStrictAbuse, clampWishText, commandersEnabled, cmdCap, cmdPlanCap, CMD_EXP_STEP, CMD_STAT_CAP, COMMANDER_TRAITS } = require('./engine');
 // 大模型「天道」神谕 —— **可选模块**。
 //   缺 llm.js（例如分发时未带上）或未配置 llm.json/环境变量时，自动降级为引擎内置的关键词公断，
 //   服务端照常启动。否则 require 会直接抛 Cannot find module，整个服务起不来。
@@ -32,6 +32,9 @@ const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   // Godot Web 导出必需：wasm 必须带 application/wasm 才能被流式实例化
   '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png',
+  // 图片：早先只登记了 .png，jpg/webp 会以 text/plain 下发 ——
+  //   多数浏览器靠嗅探能显示，但一旦加 nosniff 就全挂（将领立绘走的就是 jpg）。
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.worklet.js': 'text/javascript',
   // 桌面版下载
   '.zip': 'application/zip', '.exe': 'application/octet-stream'
@@ -144,11 +147,36 @@ function snapshot(room, yourFaction, isHost) {
     //      humanName 全为空，会被误判成"就我一个"，把真玩家踢出对局。
     //   ⚠️ 只计【在线】玩家：离线者仍留在 players 登记里（供重连归位其势力），但不该被算作"陪玩的人"。
     humans: Object.values(room.players).filter(p => !p.offline).length,
+    // 对手强度 + 上一回合战报（战报由 resolveRound 生成，见 engine.buildReport）
+    aiLevel: room.aiLevel || 'normal',
+    aiLevelName: AI_LEVEL_NAME[room.aiLevel || 'normal'] || '标准',
+    aiLevels: AI_LEVELS.map(k => ({ key: k, name: AI_LEVEL_NAME[k] })),
+    report: g.lastReport || null,
     factions,
     // 防御取引擎的 siteDef()（含 defBonus/临时 + settled/根基 + defPerm/永久偏移）。
     //   原先只算 baseDef + defBonus，漏了 settled —— 旧都显示 320，实际按 460 结算，少报 140，
     //   属"界面骗人"级缺陷：玩家会照着错的防御值做决策。
     sites: g.sites.map(s => ({ id: s.id, name: s.name, owner: s.owner, defense: siteDef(s), x: s.x, y: s.y, secret: !!s.secret, adj: s.adj, output: s.output, role: s.role })),
+    // 【指挥官】麾下将领（含等级/四维/驻扎地/计划值/伤势）+ 本回合调遣次数。
+    //   将领为「全公开信息」——不涉及暗牌，故直接整份下发，客户端据此渲染将领面板与随军提示。
+    //   指挥官系统默认关闭时，这里各势力均为空数组，客户端应据此隐藏整个将领 UI。
+    commanders: Object.fromEntries(FKEYS.map(k => [k, (g.commanders && g.commanders[k] || []).map(c => ({
+      id: c.id, name: c.name, title: c.title, rank: c.rank,
+      level: c.level, exp: c.exp, expNeed: CMD_EXP_STEP * c.level, skillPoints: c.skillPoints,
+      atk: c.atk, def: c.def, plan: c.plan, log: c.log,
+      traits: c.traits, sites: c.sites, planning: c.planning,
+      planningCap: cmdPlanCap(c), cap: cmdCap(c), wounded: c.wounded, alive: c.alive,
+      // 【技能点手动分配】manualSkill＝玩家已接管该将（此后升级不再自动分配）；
+      //   statCap＝四维上限，客户端据此决定「+」按钮是否可点 —— 免得前端把 7 硬编码一份。
+      manualSkill: !!c.manualSkill, statCap: CMD_STAT_CAP,
+    }))])),
+    cmdUsed: g.cmdUsed || {},
+    commandersEnabled: commandersEnabled(),
+    // 【指挥官·特质表】随快照**单点**下发（特质 key → 中文名/说明/数值修正）。
+    //   为什么要下发而非前端各写一份中文名：引擎一改特质名或效果，前端那份就成了「界面骗人」
+    //   （网页 index.html 与 Godot view_commanders.gd 各写一份 = 三处定义、迟早漂移）。
+    //   关闭指挥官时下发空表，客户端据此隐藏整块将领 UI。
+    commanderTraits: commandersEnabled() ? COMMANDER_TRAITS : {},
     rel: g.rel,
     allies: g.allies,
     vassal: g.vassal,
@@ -198,6 +226,8 @@ function snapshot(room, yourFaction, isHost) {
       seq: 0,          // 「玩家N号」的取号器 —— 只增不减，重连不跳号
     game: createGame(), started: false, submitted: new Set(), actions: { civilian: [], bandit: [], esper: [], merchant: [], royalist: [] },
     host: null, eliminatedThisTurn: [],
+    // 对手强度（房主开局前可改）：easy/normal/fierce。空位由 AI 执掌，难度即 AI 的水平。
+    aiLevel: 'normal',
     lastActive: Date.now(),   // 2026-10-05：供空闲房间回收使用（本版此前没有这个字段）
   };
   rooms.set(id, room);
@@ -245,6 +275,7 @@ async function restartGame(room) {
   room._wishJobs = [];
   room.game = createGame();
   // 保留每位真人原本执掌的势力（human 映射不变），重开后可直接开局
+  room.game.aiLevel = room.aiLevel || 'normal';   // 档位跟着房间走，不因重开回落成标准
   FKEYS.forEach(f => { room.game.factions[f].controller = room.human[f] ? 'human' : 'ai'; });
   room.againReady = null;
   room.log = [];
@@ -253,6 +284,7 @@ async function restartGame(room) {
 
 async function startGame(room) {
   room.started = true;
+  room.game.aiLevel = room.aiLevel || 'normal';   // AI 决策按此档位跑（见 engine.aiLevelOf）
   room.game.status = 'PLAYING';
   room.game.round = 0;
   // 执掌关系一次性对齐：有人执掌=human，无人=ai（避免与 pick 阶段残留值不一致）
@@ -333,6 +365,9 @@ async function gmWish(room, fac, text) {
 
   // 大模型神谕（未配置或失败自动回退关键词公断）
   //   狂悖判定走 isAbusive：它已含「天心不悦时半狂亦算狂悖」的收紧档。
+  //   ⚠️ 注意：isAbusive 为真时不走 LLM，直接进 resolveWishByGM —— 引擎内部按 isStrictAbuse 分档：
+  //     全狂（明确妄愿）→ 灭国；半狂（天心不悦）→ 天罚（见 engine.js 的 toHeavenPunishment）。
+  //     下方 verdict.reasonable===false 是"大模型独立判定的明确妄愿"，属全狂，仍灭国。
   if (!isAbusive(g.factions[fac], raw) && LLM.isEnabled()) {
     try {
       const verdict = await LLM.llmVerdict(g, fac, raw);
@@ -483,6 +518,19 @@ wss.on('connection', ws => {
       if (room.human[f] === info.playerId) { room.human[f] = null; }
       if (room.players[info.playerId] && room.players[info.playerId].faction === f) room.players[info.playerId].faction = null;
       broadcastState(room);
+      return;
+    }
+    if (m.t === 'ailevel') {
+      const room = rooms.get(info.roomId);
+      if (!room) return;
+      if (room.host !== info.playerId) { send(ws, { t: 'error', text: '只有房主能调整对手强度' }); return; }
+      if (room.started) { send(ws, { t: 'error', text: '已开局，强度不能改（想换档请开新局）' }); return; }
+      const lv = String(m.level || '');
+      if (!AI_LEVELS.includes(lv)) { send(ws, { t: 'error', text: '未知的对手强度' }); return; }
+      room.aiLevel = lv;
+      if (room.game) room.game.aiLevel = lv;
+      broadcastState(room);
+      console.log(`[ailevel] room=${room.id} -> ${lv}`);
       return;
     }
     if (m.t === 'start') {

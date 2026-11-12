@@ -1,12 +1,14 @@
 {
-  "latest": "1.3.3",
-  "releasedAt": "2026-10-07",
+  "latest": "1.4.3",
+  "releasedAt": "2026-11-12",
   "downloads": {
-    "win64": "https://cbw666.oss-cn-beijing.aliyuncs.com/game/lswf-desktop-v1.3.3-win64.zip?OSSAccessKeyId=LTAI5t6VErzmjZ27Q72oUruP&Expires=2106736201&Signature=NVipvwysbDSXb5CNzJI%2Fgfx3UPo%3D"
+    "win64": "https://cbw666.oss-cn-beijing.aliyuncs.com/game/lswf-desktop-v1.4.3-win64.zip?OSSAccessKeyId=LTAI5t6VErzmjZ27Q72oUruP&Expires=2109843767&Signature=pF8WDsDHLqyQExyUfvw8GO5ycfU%3D"
   },
-  "sizeWin64": "36.5 MB",
+  "sizeWin64": "42.1 MB",
   "notes": [
-    "修复：选人界面里所有 AI 都写作「AI 托管」，分不清几号 —— 现在按「AI 1号 / AI 2号…」编号，与进局后一致",
-    "修复：反复进出房间会把编号顶到「玩家6号 / 玩家7号」，而房里明明只有几个人 —— 改为复用最小编号，编号与实际人数对得上"
+    "新增：桌面版能选「对手强度」了 —— 乡勇（绕着你打）／标准／凶悍（专挑你下手），房主开局前可改",
+    "新增：桌面版地图下方有了「回合战报」—— 一回合里最大的几件事，一眼扫完",
+    "调整：桌面版改用 Forward+ 渲染（Vulkan），为后续 3D 地图铺路",
+    "修复：桌面版此前完全看不到对手强度与回合战报（服务端一直在下发，客户端没接）"
   ]
 }

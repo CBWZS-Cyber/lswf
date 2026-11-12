@@ -242,4 +242,24 @@ static func act_label(state: Dictionary, a: Dictionary) -> String:
 			"落雷" if Kit.to_str(a.get("spell")) == "thunder" else "慑魂",
 			M.site_name(state, Kit.to_str(a.get("site")))]
 		"diplo": return "外交·%s" % Kit.FNAME.get(Kit.to_str(a.get("target")), "")
+		# 【0 耗动作】调遣与技能点：不占行动点，但同样排进 myActs 随回合提交
+		"appoint":
+			var sid := Kit.to_str(a.get("site"))
+			return "调遣%s→%s" % [cmd_name(state, Kit.to_str(a.get("commander"))),
+				M.site_name(state, sid) if sid != "" else "回都待命"]
+		"skillup":
+			var cn: Dictionary = {"atk": "攻", "def": "防", "plan": "计", "log": "后"}
+			return "点拨%s·%s" % [cmd_name(state, Kit.to_str(a.get("commander"))),
+				Kit.to_str(cn.get(Kit.to_str(a.get("stat")), "?"))]
 	return t
+
+
+## 将领 id → 姓名（从快照查；查不到就原样返回 id，便于排查）
+static func cmd_name(state: Dictionary, cmd_id: String) -> String:
+	var all: Dictionary = state.get("commanders", {}) as Dictionary
+	for k: Variant in all.keys():
+		for c: Variant in all[k] as Array:
+			var d: Dictionary = c as Dictionary
+			if Kit.to_str(d.get("id")) == cmd_id:
+				return Kit.to_str(d.get("name"))
+	return cmd_id

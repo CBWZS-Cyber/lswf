@@ -24,8 +24,12 @@ section('1. 开局布局（北关驿重复赋值）');
   const g = E.createGame();
   check('土匪开局 3 城', own(g, 'bandit').length === 3, own(g, 'bandit').join(','));
   check('土匪持有北关驿', own(g, 'bandit').includes('north_fort'));
-  check('保皇党开局 2 城（旧都 + 西风关）', own(g, 'royalist').length === 2, own(g, 'royalist').join(','));
+  // 【v1.3.8 规则变更】规则作者给保皇党补了第三城「东郊田庄」、商盟收窄为 2 城
+  //   （原为商盟 3 城 / 保皇党 2 城）。这是**作者有意的平衡调整**，不是 bug ——
+  //   断言随之更新，避免把规则变更误报成回归。
+  check('保皇党开局 3 城（旧都 + 西风关 + 东郊田庄）', own(g, 'royalist').length === 3, own(g, 'royalist').join(','));
   check('保皇党仍持有旧都', own(g, 'royalist').includes('old_capital'));
+  check('商盟开局 2 城（商港 + 烽火台）', own(g, 'merchant').length === 2, own(g, 'merchant').join(','));
   check('无主地 3 城', g.sites.filter(s => !s.owner).length === 3);
 }
 

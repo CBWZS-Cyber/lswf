@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 空 favicon：不给浏览器留"找 /favicon.ico"的机会 —— 否则每个访客的控制台都挂一条 404 -->
+<link rel="icon" href="data:,">
+<title>乱世五方 · 联机对局</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; background: #f3f1ea; color: #2c2a26; }
+  header { background: #3a342b; color: #f3ead6; padding: 10px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .code { background: #5c5240; padding: 3px 8px; border-radius: 4px; font-size: 13px; }
+  header input { padding: 4px 8px; border-radius: 4px; border: none; }
+  .wrap { max-width: 1120px; margin: 14px auto; padding: 0 14px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 14px; }
+  button { cursor: pointer; border: none; border-radius: 6px; padding: 8px 14px; font-size: 14px; background: #6b5d3e; color: #fff; }
+  button:hover { background: #564a30; }
+  button:disabled { background: #b9b2a3; cursor: not-allowed; }
+  .sec { margin-bottom: 10px; }
+  /* 一行灰色小注（如昵称框后的「不填则显示为玩家N号」）——别抢正文的注意力 */
+  .hint { margin-left: 8px; font-size: 12px; color: #8d8878; }
+  input, select { padding: 6px 8px; border: 1px solid #c9c2b2; border-radius: 6px; font-size: 14px; }
+  .hidden { display: none; }
+  /* 战报放大弹层：右侧那条日志栏太窄，长句（天命垂示 / 多因素结算）看不全。
+     ⚠️ #logModal 是 ID 选择器，优先级高于 .hidden —— 隐藏必须写 `#logModal.hidden`，
+        否则 display:flex 会盖过 .hidden，弹窗会一直挂在屏幕上。 */
+  #logModal { position: fixed; inset: 0; background: rgba(44,42,38,.55); z-index: 9999;
+    display: flex; align-items: center; justify-content: center; padding: 24px; }
+  #logModal.hidden { display: none; }
+  #logModal .modal-card { width: min(900px, 100%); max-height: 100%;
+    display: flex; flex-direction: column; margin: 0; }
+  #logModalBody { overflow-y: auto; background: #f7f4ec; border-radius: 8px;
+    padding: 12px; font-size: 14px; line-height: 1.75; flex: 1; }
+  .map-wrap { overflow-x: auto; }
+  /* 乱世版图（插画版）：容器按 740×540 的画布比例 = 插画 viewBox，
+     整幅等比缩放、永远不出框。原先固定 620×460 + min-width 540，
+     窄屏会撑出横向滚动条、地图只看得到一半。 */
+  #map { position: relative; width: 100%; max-width: 620px; min-width: 0; aspect-ratio: 740 / 540;
+         background: #d3e2a6; border-radius: 10px; margin: 0 auto; overflow: hidden; }
+  #map svg.map { display: block; width: 100%; height: 100%; }
+  /* ==MAPART-CSS:BEGIN== */
+  /* 以下为地图插画样式（生成副本，勿手改）：真源 design/map_v3_preview.html，
+     同步 tools/sync_map_art.py。全部选择器已加 `#map ` 前缀限定作用域。 */
+  #map .out-line { stroke: #3a3a33; stroke-width: 1; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  #map .tree-pine { fill: #4d7f4b; stroke: #2f5230; stroke-width: 1; stroke-linejoin: round; }
+  #map .tree-pine-hi { fill: #6b9a62; opacity: .75; }
+  #map .tree-round { fill: #58924f; stroke: #2f5230; stroke-width: 1; }
+  #map .tree-round-hi { fill: #7cb069; opacity: .7; }
+  #map .shrub { fill: #6aa25a; stroke: #3d6b39; stroke-width: .9; }
+  #map .tuft { stroke: #6a9a52; stroke-width: 1.5; fill: none; stroke-linecap: round; }
+  #map .tuft.sand { stroke: #c4ad74; }
+  #map .rock { fill: #b3b2ab; stroke: #6f6e68; stroke-width: 1; stroke-linejoin: round; }
+  #map .rock-hi { fill: #cfcec7; stroke: none; }
+  #map .cliff { fill: #b0afa8; stroke: #6f6e68; stroke-width: 1.2; stroke-linejoin: round; }
+  #map .cliff-hi { fill: #c9c8c1; stroke: none; }
+  #map .cliff-line { stroke: #8b8a83; stroke-width: 1; fill: none; opacity: .8; }
+
+  #map .house-wall { fill: #efe1c2; stroke: #3a3a33; stroke-width: 1; }
+  #map .house-roof { fill: #a4593f; stroke: #3a3a33; stroke-width: 1; stroke-linejoin: round; }
+  #map .house-roof.dark { fill: #7d4230; }
+  #map .house-roof.warm { fill: #b06a3c; }
+  #map .house-shadow { fill: #8a815f; opacity: .18; }
+  #map .ground-patch { fill: #eaddb6; stroke: #bda874; stroke-width: 1.3; }
+  #map .wall { fill: none; stroke: #a97a4e; stroke-width: 3.6; stroke-linejoin: round; }
+  #map .wall-thin { fill: none; stroke: #c19467; stroke-width: 1.4; stroke-linejoin: round; }
+
+  #map .field { fill: #e9d193; stroke: #b0904f; stroke-width: 1.5; }
+  #map .field-line { stroke: #c3a666; stroke-width: 1; opacity: .95; }
+  #map .field-inner { fill: none; stroke: #f4e8c6; stroke-width: 1.1; opacity: .75; }
+
+  #map .water-out { fill: none; stroke: #3f93a8; stroke-width: 11; stroke-linecap: round; }
+  #map .water-in { fill: none; stroke: #8bd0de; stroke-width: 8; stroke-linecap: round; }
+  #map .water-hi { fill: none; stroke: #cdeef5; stroke-width: 1.9; stroke-linecap: round; opacity: .6; }
+  #map .sea { fill: #8bd0de; stroke: #3f93a8; stroke-width: 2; }
+  #map .sea-deep { fill: #79c4d4; }
+  #map .wave { fill: none; stroke: #cdeef5; stroke-width: 1.6; stroke-linecap: round; opacity: .9; }
+  #map .reed { stroke: #6a9a52; stroke-width: 1.6; fill: none; stroke-linecap: round; }
+
+  #map .road-out { fill: none; stroke: #cbb47f; stroke-width: 5.8; stroke-linecap: round; }
+  #map .road-in { fill: none; stroke: #f0e6c2; stroke-width: 3.6; stroke-linecap: round; }
+  #map .road.hot .road-out { stroke: #d98b6a; }
+  #map .road.hot .road-in { stroke: #ffe9c4; }
+
+  #map .label {
+  font: 700 11px "PingFang SC", "Microsoft YaHei", sans-serif;
+  fill: #2f3327; text-anchor: middle;
+  paint-order: stroke; stroke: #ffffff; stroke-width: 3.4px; stroke-linejoin: round;
+  }
+  /* 水边据点的地名：改贴右上，让开归属旗（旗插在城的左上角） */
+  #map .label-r { text-anchor: start; }
+  #map .chip-bg { fill: #fffdf2; stroke: #bda971; stroke-width: 1; }
+  #map .chip-tx { font: 700 7.9px "PingFang SC", "Microsoft YaHei", sans-serif; fill: #6b5f45; text-anchor: middle; }
+  #map .def-bg { fill: #fffdf4; }
+  #map .def-tx { font: 700 8.8px "PingFang SC", "Microsoft YaHei", sans-serif; text-anchor: middle; fill: #33362b; }
+  #map .flag-cloth { stroke: #3a3a33; stroke-width: .9; stroke-linejoin: round; }
+  #map .flag-pole { stroke: #5b5548; stroke-width: 1.5; stroke-linecap: round; }
+  #map .flag-knob { fill: #5b5548; stroke: #3a3a33; stroke-width: .5; }
+  #map .flag-crest { fill: #fffdf4; stroke: #3a3a33; stroke-width: .7; stroke-opacity: .5; stroke-linejoin: round; }
+  #map .flag-crest-l { fill: none; stroke: #fffdf4; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+  #map .flag-crest-d { fill: #3a3a33; stroke: none; }
+  /* 旗布质感：内框／副带／补丁／铆钉／流苏／毛边（按方取型，见 FLAG_STYLE） */
+  #map .flag-frame { fill: none; stroke-width: .85; stroke-opacity: .9; stroke-linejoin: round; }
+  #map .flag-band-line { stroke: #3a3a33; stroke-width: .45; stroke-opacity: .4; }
+  #map .flag-patch { fill: #2f2b24; opacity: .4; }
+  #map .flag-rivet { fill: #d5cbb2; stroke: #3a3a33; stroke-width: .3; }
+  #map .flag-tassel { stroke: #ddd4b8; stroke-width: 1.1; stroke-linecap: round; fill: none; }
+  #map .flag-rag { stroke: #2f2b24; stroke-width: .8; stroke-opacity: .45; stroke-linecap: round; }
+  #map .terr-mark { fill: none; stroke: #8e44ad; stroke-width: 1.4; stroke-dasharray: 3.5 3.5; opacity: .95; }
+  #map .compass-fill { fill: #fffdf4; stroke: #3a3a33; stroke-width: 1.2; }
+  #map .compass-tx { font: 700 9px "PingFang SC", sans-serif; text-anchor: middle; fill: #3a3a33; }
+  #map .frame { fill: none; stroke: #8d9b7a; stroke-width: 1.6; stroke-dasharray: 9 7; }
+
+  #map .city { cursor: pointer; }
+  #map .city .halo { fill: none; stroke-width: 2.4; opacity: 0; }
+  #map .city:hover .halo, #map .city.hot .halo { opacity: 1; }
+  #map .city.dim { opacity: .34; }
+  #map .city.dim .label { opacity: .75; }
+/* ==MAPART-CSS:END== */
+  /* 乱世版图装配层的手写样式（生成段之外）：归属签 · 秘境标记 · 已覆灭据点。
+     字号比设计稿整体上调一档 —— 局里面板只有 ~500px 宽（设计稿画板 620），
+     插画等比缩放后 11px 的地名只剩 7px，太小。 */
+  #map .label { font-size: 13px; }
+  #map .def-tx { font-size: 11px; }
+  #map .own-tx { font-size: 10.2px; }
+  #map .sec { fill: #8e44ad; font-size: 9.8px; }
+  #map .own-bg { stroke: #fffdf4; stroke-width: 1; }
+  #map .city.dead { opacity: .55; }
+  #map .city.dead .own-bg { stroke-dasharray: 2 2; }
+  .map-legend { font-size: 11.5px; color: #6f695c; margin: 8px 2px 0; line-height: 1.65; }
+  .fac-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .fac { border-radius: 8px; padding: 10px; border: 2px solid #ddd; }
+  .fac.civilian { border-color: #2e8b57; }
+  .fac.bandit { border-color: #c0392b; }
+  .fac.esper { border-color: #8e44ad; }
+  .fac.merchant { border-color: #ba7517; }
+  .fac.royalist { border-color: #4a6fb0; }
+  .fac h3 { margin: 0 0 6px; font-size: 15px; }
+  .fac .res { font-size: 12px; line-height: 1.7; }
+  .fac .tag { font-size: 11px; color: #888; }
+  /* 行动按钮区：每个动作 = 一个小框 [按钮][选项…]。
+     按钮恒在左、其下拉选项恒在右，同框包裹 —— 玩家一眼看出选项属于哪个按钮。
+     （原先 select 先 append、按钮后 append，选项反倒在按钮左边，且彼此平铺无分组，极易误读。） */
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .act-box { display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px;
+    border: 1px dashed #c9c2b2; border-radius: 9px; background: #faf7ef; }
+  .act-box:hover { border-color: #8a7c57; background: #f4eddd; box-shadow: 0 0 0 2px rgba(138,124,87,.12); }
+  .act-box > button { margin: 0; }
+  .act-box > select { max-width: 200px; }
+  .act-exile-tip { flex-basis: 100%; background: #fdeceb; border: 1px solid #e3b3ae; color: #a03a30;
+    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; line-height: 1.6; }
+  .ap { font-weight: bold; color: #b8860b; }
+  #myActs { margin: 8px 0; }
+  #myActs span { display: inline-block; background: #efe9da; border-radius: 4px; padding: 3px 8px; margin: 3px; font-size: 13px; cursor: pointer; }
+  #log { height: 180px; overflow-y: auto; background: #f7f4ec; border-radius: 8px; padding: 10px; font-size: 13px; line-height: 1.6; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .col { flex: 1; min-width: 280px; }
+  .rules { font-size: 12px; color: #555; line-height: 1.7; }
+  /* 胜利条件区块 */
+  .vc-title { font-size: 15px; font-weight: bold; color: #b8860b; margin: 2px 0 6px; border-bottom: 2px solid #e3d9bf; padding-bottom: 5px; }
+  .vc-note { font-size: 12px; color: #8a7c57; margin-bottom: 10px; line-height: 1.6; }
+  .vc { background: #fbf8f0; border-left: 3px solid #d9cba6; border-radius: 5px; padding: 7px 10px; margin-bottom: 7px; }
+  .vc-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+  .vc-name { font-weight: bold; font-size: 13.5px; white-space: nowrap; }
+  .vc-cond { font-size: 13px; color: #333; }
+  .vc-cond b { color: #b8860b; font-size: 14px; }
+  .vc-why { font-size: 11.5px; color: #888; margin-top: 3px; line-height: 1.55; }
+  .vc-last { background: #f2ede0; border-radius: 5px; padding: 8px 10px; margin: 10px 0; font-size: 12px; line-height: 1.7; color: #555; }
+  .vc-sep { height: 1px; background: #e3d9bf; margin: 12px 0; }
+  .win { font-size: 22px; font-weight: bold; color: #b8860b; text-align: center; padding: 14px; }
+  .copy { background: #8a7c57; }
+  a { color: #6b5d3e; }
+
+  /* 势力陨落 · 失败动画 */
+  #omen { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+    background: rgba(10,8,6,.82); backdrop-filter: blur(3px); animation: omenBg 3.4s ease forwards; }
+  #omen .omenBox { text-align: center; color: #f3ead6; animation: omenBox 3.4s ease forwards; }
+  #omen .omenRune { font-size: 72px; line-height: 1; filter: drop-shadow(0 0 18px currentColor); animation: omenRune 3.4s ease forwards; }
+  #omen .omenTitle { font-size: 30px; font-weight: bold; letter-spacing: 6px; margin: 14px 0 8px;
+    text-shadow: 0 0 22px rgba(192,57,43,.9); }
+  #omen .omenSub { font-size: 15px; opacity: .92; color: #f0c9a0; }
+  #omen .omenLine { margin-top: 16px; height: 3px; width: 0; background: linear-gradient(90deg,transparent,#c0392b,transparent);
+    animation: omenLine 3.4s ease forwards; }
+  #omen .crack { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, transparent 30%, rgba(0,0,0,.55) 100%);
+    animation: omenCrack 3.4s ease forwards; }
+  @keyframes omenBg { 0% { opacity: 0; } 12% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes omenBox { 0% { transform: scale(.7); opacity: 0; } 18% { transform: scale(1.06); opacity: 1; } 26% { transform: scale(1); } 82% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.04); opacity: 0; } }
+  @keyframes omenRune { 0% { transform: rotate(-18deg) scale(.6); opacity: 0; } 22% { transform: rotate(0) scale(1.15); opacity: 1; } 30% { transform: scale(1); } 70% { transform: scale(1) rotate(0); opacity: 1; } 100% { transform: scale(1.3) rotate(8deg); opacity: 0; } }
+  @keyframes omenLine { 0% { width: 0; opacity: 0; } 30% { width: 260px; opacity: 1; } 75% { width: 260px; opacity: 1; } 100% { width: 320px; opacity: 0; } }
+  @keyframes omenCrack { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 1; } }
+  .fac.dead { filter: grayscale(.85); opacity: .45; position: relative; }
+  .fac.dead::after { content: '☠ 已出局'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: bold; color: #c0392b; transform: rotate(-8deg); letter-spacing: 2px; }
+  .dead-card { opacity: .6; }
+  .badges { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .bd { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #efe9da; color: #6b5d3e; }
+  .bd.vassal { background: #e7e0f5; color: #5b3fa0; }
+  .bd.lord { background: #f5e7d5; color: #a86a1f; }
+  .bd.curse { background: #f7dcdc; color: #b02a2a; }
+  .bd.puppet { background: #2b2b33; color: #e8d9a0; font-weight: bold; border: 1px solid #b8963a; }
+  .ban-tip { background: #2b2b33; color: #e8d9a0; border: 1px solid #b8963a; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; line-height: 1.7; }
+  .ban-tip b { color: #ffd76a; }
+  .pactList { grid-column: 1 / -1; background: #f0f7ef; border: 1px solid #bfe0bb; border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.7; }
+
+  /* 五方好感度矩阵 */
+  .rel-wrap { overflow-x: auto; }
+  .rel-table { border-collapse: separate; border-spacing: 3px; margin: 2px auto; }
+  .rel-table th { font-size: 11.5px; font-weight: bold; padding: 4px 6px; white-space: nowrap; }
+  .rel-table th.rowh { text-align: right; }
+  .rel-table td { text-align: center; padding: 0; }
+  .rel-cell { display: block; min-width: 54px; padding: 5px 4px; border-radius: 6px; font-size: 13px;
+    font-weight: bold; line-height: 1.15; }
+  .rel-cell small { display: block; font-size: 9.5px; font-weight: normal; opacity: .78; }
+  .rel-self { background: #e6e2d6; color: #a9a49a; font-weight: normal; }
+  .rel-cell.me { outline: 2px solid #b8860b; outline-offset: 1px; }
+  .rel-ally   { background: #d9efdc; color: #1f6b3a; }
+  .rel-warm   { background: #eaf4e2; color: #4a7a33; }
+  .rel-neutral{ background: #f2efe6; color: #6f695c; }
+  .rel-cold   { background: #fbe9e3; color: #a8562f; }
+  .rel-hate   { background: #f6d8d4; color: #a02a22; }
+  .rel-tips { font-size: 12.5px; line-height: 1.75; margin-bottom: 8px; padding: 7px 10px;
+    background: #faf7ef; border-left: 3px solid #d9cba6; border-radius: 5px; }
+  .rel-tips .rel-none { color: #8a8578; }
+  .rel-legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 9px; }
+  .rel-chip { font-size: 11px; padding: 2px 8px; border-radius: 9px; }
+
+  /* ── 指挥官 · 将领面板（仿 HOI4 将领栏）──
+     数据源：state.commanders / cmdUsed / commandersEnabled / commanderTraits（服务端快照下发）。
+     调遣（appoint）免费且不占行动点，但**必须随本回合行动一起提交**才生效
+     （服务端只在提交时接收动作列表），故面板紧挨「你的行动」，按钮走同一套 myActs 队列。 */
+  .cmd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(272px, 1fr)); gap: 10px; }
+  .cmd { border: 2px solid #d9cba6; border-radius: 8px; padding: 10px; background: #fdfaf3; }
+  .cmd.off { filter: grayscale(.6); opacity: .7; }
+  .cmd h4 { margin: 0 0 5px; font-size: 14px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .cmd h4 .ttl { font-size: 11.5px; color: #8d8878; font-weight: normal; }
+  .cmd h4 .rank { font-size: 11px; background: #efe9da; color: #6b5d3e; border-radius: 8px; padding: 1px 7px; font-weight: normal; }
+  .cmd .ln { font-size: 12.5px; color: #555; line-height: 1.6; }
+  .cmd .stats { font-size: 12.5px; color: #2c2a26; line-height: 1.7; }
+  .cmd .stats b { color: #b8860b; font-size: 13.5px; }
+  .cmd .tr { font-size: 11.5px; color: #8a6d3b; margin-top: 2px; line-height: 1.6; }
+  .cmd .st { font-size: 12.5px; margin-top: 4px; color: #444; }
+  .cmd .st.bad { color: #c0392b; font-weight: bold; }
+  .cmd .ops { margin-top: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .cmd .ops select { max-width: 150px; font-size: 12.5px; padding: 4px 6px; }
+  .cmd .ops button { padding: 4px 11px; font-size: 12.5px; }
+  .cmd .ops button.ghost { background: #efe9da; color: #3a342b; }
+  .cmd .ops button.ghost:hover { background: #e2d9c2; }
+  .cmd-others { margin-top: 11px; padding-top: 9px; border-top: 1px dashed #ddd6c2;
+    font-size: 12px; color: #6f695c; line-height: 1.9; }
+  .cmd-others .o { margin-right: 16px; white-space: nowrap; }
+  .cmd-note { font-size: 12px; color: #8a8578; }
+  /* 【技能点手动分配】四维旁的「+」按钮（仅在有未分配点数时渲染） */
+  .cmd .stats { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .cmd .stat { display: inline-flex; align-items: center; gap: 3px; }
+  .cmd .stat.sep { color: #8d8878; }
+  .cmd .plus { padding: 0 5px; font-size: 12px; line-height: 15px; height: 18px; border-radius: 5px; cursor: pointer; }
+  .cmd .plus:disabled { opacity: .3; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<header>
+  <h1>乱世五方 · 联机对局</h1>
+<span class="code" id="verTag" title="版本号（唯一来源：package.json）" style="background:#4a4340;">v1.3.8</span>
+  <a href="godot/" style="color:#f0c060;font-size:13px;margin-left:12px;text-decoration:none;border:1px solid #f0c060;padding:2px 8px;border-radius:4px;">Godot 版 →</a>
+  <span class="code" id="hdrCode">房间：—</span>
+  <span id="hdrFac" class="code">势力：未选</span>
+  <span id="hdrStatus" class="code">未连接</span>
+  <input id="inviteUrl" readonly size="40" class="hidden">
+  <button id="copyBtn" class="copy hidden">复制邀请链接</button>
+  <button id="leaveBtn" class="hidden" style="background:#8a5a5a;">退出房间</button>
+</header>
+
+<div class="wrap">
+
+  <!-- 大厅 -->
+  <div id="lobby" class="card">
+    <h2>进入对局</h2>
+    <div class="sec">你的昵称：<input id="name" placeholder="建议填写，如 李想"><span class="hint">不填则显示为「玩家N号」</span></div>
+    <div class="sec">
+      <button id="createBtn">创建房间（你当房主）</button>
+      <span style="margin:0 10px;color:#888;">或</span>
+      房间码：<input id="joinCode" size="6"> <button id="joinBtn">加入</button>
+    </div>
+    <p class="rules">规则摘要：<b>平民</b>占≥4据点+声望≥85（以德服人）｜ <b>土匪</b>占≥4据点+金≥345+武≥200（立山头）｜ <b>异能者</b>占≥3处秘境+精神上限≥150（证道飞升）｜ <b>商盟</b>占≥4据点(含商港)+金≥430+武≥480+银票≥18（财可通神）｜ <b>保皇党</b>占≥4据点(含旧都)+声望≥50（克复正统）。五方皆 3 行动点；扩张/施术/收买/安民/劫掠/诏令 耗 2 点，其余 1 点。外交含示好/结盟/离间/称臣。<a href="#" id="ruleToggle">展开完整规则</a></p>
+    <div id="fullRules" class="rules hidden">
+      <div class="vc-title">★ 各势力胜利条件</div>
+      <div class="vc-note">任一势力达成以下条件之一即立刻获胜；若 20 回合期满仍无人达成，则由综合实力最强者承天命而王。</div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#2e8b57">平民 · 以德服人</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点（自有，不含附庸）＋ 声望 <b>≥85</b></span>
+        </div>
+        <div class="vc-why">平民声望积累最快，唯经营有方、四方归心者可在终局前达成。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#c0392b">土匪 · 立山头</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点 ＋ 金 <b>≥345</b> ＋ 武 <b>≥200</b></span>
+        </div>
+        <div class="vc-why">土匪无稳定税源，全凭劫掠积累；须劫掠顺遂方能屯足兵马钱粮，割据一方。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#8e44ad">异能者 · 证道飞升</span>
+          <span class="vc-cond">占 <b>≥3</b> 处秘境 ＋ 精神上限 <b>≥150</b></span>
+        </div>
+        <div class="vc-why">不靠人口与地盘，靠守住灵脉静修圆满；须近 20 回合，且扛住四方对灵脉的轮番争夺。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#ba7517">商盟 · 财可通神</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点（<b>含商港</b>）＋ 金 <b>≥430</b> ＋ 武 <b>≥480</b> ＋ 银票 <b>≥18</b></span>
+        </div>
+        <div class="vc-why">金源最广，须真正经营商路、垄断天下财路，方能把金山化为兵甲与商誉。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#4a6fb0">保皇党 · 克复正统</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点（<b>含旧都</b>）＋ 声望 <b>≥50</b></span>
+        </div>
+        <div class="vc-why">声望来源最窄（仅靠固城法统且自然衰减），须持续经营方能号令天下。</div>
+      </div>
+      <div class="vc-last"><b>通用终局</b>：其余势力尽数出局 → 独霸天下，立刻获胜 ｜ 20 回合期满仍多方并存 → 天道按「地盘×90 ＋ 兵力×1.6 ＋ 声望×1.5 ＋ 人口×0.6 ＋ 金钱(上限200)×0.2」钦定综合实力最强者为霸主。<br>
+      <b>出局</b>：人口耗尽 → 立即出局；尽失全部地盘 → 进入流亡（有 1 回合回旋余地），连续 2 回合无地才真正覆灭。</div>
+      <div class="vc-sep"></div>
+      <b>通用动作</b>：征粮(粮+20,1) ｜ 募兵(人口+30耗粮15,1) ｜ 练兵(武+45耗金10,1) ｜ <b>巡防</b>(指定<b>己方</b>据点，<b>本回合防御+25</b>（连续巡防则+32）；用于预判敌军来攻时守城,1) ｜ 建设(指定领地产出+10,1) ｜ 扩张(向相邻据点出兵,2) ｜ 施术(异能者专用：落雷进攻+30/慑魂目标防御-20,耗精神,2) ｜ 外交(1)。<br>
+      <b>商盟专有</b>：雇佣兵(金-50→武+50,1) ｜ <b>收买</b>(银票-2+金-10，使相邻之地守军叛变归附——可夺<b>敌方城池</b>（基础防御≤200 者）,2) ｜ 垄断(每金产点金产+50%) ｜ 贸易汇率优(少付20%) ｜ 银票每金产点+6/回合(保底+4)。<br>
+      <b>土匪专有</b>：劫掠(武力强夺相邻据点，耗武15+声望5，掳金18~32，2点) —— 土匪无稳定税源，全靠劫掠积累立山头。<br>
+      <b>平民专有</b>：安民(人口-70粮-35，招抚相邻有主之地，城防≤200方可,2点) —— 以仁德感召，百姓箪食壶浆。<br>
+      <b>保皇党专有</b>：诏令(占相邻无主城防≤170,金35,全场至多3次,2点,法统+2声望) ｜ 每占一城+2声望(法统号召) ｜ 每回合30%忠臣来投(人口+20)。<br>
+      <b>异能者专有</b>：据秘境静修，每处秘境每回合精神上限+2（据3脉约9~10回合可圆满）｜ 据秘境而守时，护脉大阵+45防御。<br>
+      <b>战斗</b>：弱防(≤150)无主据点兵不血刃占领；其余 攻方(武+围攻累积+落雷+1d6) vs 守方(防御+民心壁垒+护脉大阵+1d6)，攻高则占，败则守方防御-5、损失人口30，围城之势累积(下回合攻+20/次)。<br>
+      <b>外交/称臣</b>：示好+15 ｜ 提议结盟(成功率40%+关系/2，成则+60结盟) ｜ 离间(另两方各−20) ｜ 威慑−10 ｜ 破盟宣战−80(背信声望−10) ｜ 令称臣(关系≥30或已占其多数据点，成功率50%+关系/2，成则对方纳贡金+16粮+16、你声望+10) ｜ 称臣(求庇护)。<br>
+      <b>产出与耗粮</b>：据点每回合产出；人口每回合耗粮=人口×0.1，粮<0则人口流失。声望每回合自然衰减(每20点-1)。地盘>2时每块地耗粮8金6(守土开销)。异能者占秘境精神上限+6。<br>
+      <b>出局</b>：失去<b>全部地盘</b>后进入流亡(尚有1回合回旋)，连续2回合无地或人口耗尽方真正覆灭；仅剩一方存活者独霸天下。20回合僵局则按综合实力(地盘+兵力+声望)评定霸主。
+    </div>
+  </div>
+
+  <!-- 选势力 -->
+  <div id="pick" class="card hidden">
+    <h2>选择你要执掌的势力</h2>
+    <div id="pickIdentity" class="rules" style="margin:4px 0 10px;"></div>
+    <!-- 改昵称：邀请链接是「点开即入房」，玩家没经过大厅的昵称框就进来了 ——
+         服务端会兜底发一个「玩家N号」，这里给一次现改的机会（留空不动）。 -->
+    <div class="sec">你的昵称：<input id="pickName" size="10" placeholder="留空则用「玩家N号」"><button id="pickNameBtn" style="margin-left:6px;">改名</button></div>
+    <div id="facCards" class="fac-grid"></div>
+    <div class="sec" id="hostStart" style="margin-top:12px;"></div>
+  </div>
+
+  <!-- 对局 -->
+  <div id="game" class="hidden">
+    <div id="spectatorTip" class="ban-tip" style="display:none;">👁 你当前是<b>旁观者</b>（未执掌任何势力）。
+      <button id="joinPlayBtn" style="margin-left:8px;padding:4px 12px;">执掌一方，即刻入局</button></div>
+    <!-- 天道天命：钉在对局页最上方 —— 原先天命只在战报里推一行，滚几回合就看不见了，
+         玩家既不知道这局该干什么，也解释不了"为什么我不能许愿了"。 -->
+    <div class="card" id="mandateCard">
+      <h2 style="margin-top:0">天道天命 <span class="ap" style="font-size:12px;font-weight:normal;">（践约可再许愿一次 · 逾期声望 −5）</span></h2>
+      <div id="mandateBody" class="tag"></div>
+    </div>
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h2 style="margin-top:0">乱世版图 · 第<span id="roundNo">0</span>回合</h2>
+          <div class="map-wrap"><div id="map"></div></div>
+          <div class="map-legend">小旗／色签 ＝ 归属（灰＝无主），<b>旗上纹章辨方</b>：
+            麦穗束＝平民 · 双斧＋山峦＝土匪 · 冕下铜钱＝商盟 · 星芒竖眼＝异能者 · 宽冕＋宝石＝保皇党 ·
+            圆牌 ＝ 城防 · 紫「秘」＝ 秘境 · 悬停据点：邻接驿道亮起、其余变淡</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2 style="margin-top:0">五方势力</h2>
+          <div id="facPanels" class="fac-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">五方好感度 <span class="ap" style="font-size:12px;font-weight:normal;">（每回合实时更新 · 纵→横 = 该方对彼方的好感）</span></h2>
+      <div id="relTips" class="rel-tips"></div>
+      <div class="rel-wrap"><table id="relTable" class="rel-table"></table></div>
+      <div class="rel-legend">
+        <span class="rel-chip rel-ally">60~100 盟友</span>
+        <span class="rel-chip rel-warm">20~59 友好</span>
+        <span class="rel-chip rel-neutral">-19~19 中立</span>
+        <span class="rel-chip rel-cold">-59~-20 冷淡</span>
+        <span class="rel-chip rel-hate">-100~-60 仇敌</span>
+      </div>
+    </div>
+
+    <div class="card" id="cmdCard">
+      <h2 style="margin-top:0">麾下将领 <span class="ap" style="font-size:12px;font-weight:normal;" id="cmdNote"></span></h2>
+      <div id="cmdBody"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">你的行动 <span class="ap">剩余行动点：<span id="apLeft">0</span></span></h2>
+      <div id="banTip" class="ban-tip" style="display:none"></div>
+      <div id="actBtns" class="acts"></div>
+      <div id="myActs"></div>
+      <button id="submitBtn">提交本回合行动</button>
+      <button id="clearBtn">清空</button>
+      <span id="submitHint" class="tag"></span>
+    </div>
+
+    <div class="card" id="wishCard"></div>
+
+    <div class="card">
+      <h2 style="margin-top:0">战报日志
+        <button id="logZoomBtn" style="float:right;font-size:12px;padding:2px 10px;font-weight:normal;">🔍 放大</button></h2>
+      <div id="log"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 战报放大弹层（CSS 见 #logModal 那段注释：为什么必须用 ID 选择器控制显隐） -->
+<div id="logModal" class="hidden">
+  <div class="card modal-card">
+    <h2 style="margin-top:0">战报日志
+      <button id="logModalClose" style="float:right;font-size:12px;padding:2px 10px;font-weight:normal;">关闭</button></h2>
+    <div id="logModalBody"></div>
+    <div class="tag" style="margin-top:8px;">仅显示最近 40 条 —— 更早的战报由服务端保留，不再回传。</div>
+  </div>
+</div>
+
+<script>
+let ws = null, roomId = null, playerId = null, myFaction = null, state = null;
+let outbox = [];          // WS 未就绪时排队的消息，连上后自动补发
+let reconnectTimer = null;
+let pendingSubmit = false; // 行动已发出、等待服务端确认（防重复提交 / 防"假提交"）
+let outRestored = false;   // 本次连接是否已尝试用原身份重入房
+let latePick = false;      // 旁观者点了"中途入局"，临时显示选势力页
+const FKEYS5 = ['civilian', 'bandit', 'esper', 'merchant', 'royalist'];
+const FNAME = { civilian: '平民', bandit: '土匪', esper: '异能者', merchant: '商盟', royalist: '保皇党' };
+const FCOLOR = { civilian: '#2e8b57', bandit: '#c0392b', esper: '#8e44ad', merchant: '#ba7517', royalist: '#4a6fb0' };
+
+document.getElementById('ruleToggle').onclick = e => { e.preventDefault(); document.getElementById('fullRules').classList.toggle('hidden'); };
+document.getElementById('copyBtn').onclick = () => { const u = document.getElementById('inviteUrl'); u.select(); document.execCommand('copy'); };
+
+function setConn(status, ok) {
+  const el = document.getElementById('hdrStatus');
+  el.textContent = status;
+  el.style.color = ok ? '' : '#ffb3a0';
+  // 连接未就绪时禁用「创建/加入」，杜绝"点了没反应"的竞态
+  document.getElementById('createBtn').disabled = !ok;
+  document.getElementById('joinBtn').disabled = !ok;
+}
+
+function flushOutbox() {
+  while (outbox.length) {
+    const o = outbox.shift();
+    try { ws.send(JSON.stringify(o)); } catch (e) { outbox.unshift(o); break; }
+  }
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}`);
+  outRestored = false;   // 每个新连接都允许一次"原身份重入"
+  setConn('连接中…', false);
+  ws.onopen = () => {
+    setConn('已连接', true);
+    const p = new URLSearchParams(location.search);
+    const urlRoom = (p.get('room') || '').trim().toUpperCase();
+    if (urlRoom) document.getElementById('joinCode').value = urlRoom;
+    // ★ 邀请链接的 ?room= 是明确的"加入这个房间"意图，优先级高于本地残留会话：
+    //   否则旧会话会把玩家带进一个早已不存在的房间 → "房间不存在"，还丢失链接里的正确房间码。
+    if (urlRoom && urlRoom !== roomId) {
+      roomId = null; playerId = null;   // 丢弃旧会话，改用链接指定的房间
+      outRestored = true;
+      ws.send(JSON.stringify({ t: 'join', roomId: urlRoom, name: document.getElementById('name').value.trim() || '玩家' }));
+      return;
+    }
+    // 重连恢复：若此前已在一个房间里，自动以原身份重新入房，保住房主资格/已选势力
+    if (roomId && playerId && !outRestored) {
+      outRestored = true;
+      ws.send(JSON.stringify({ t: 'join', roomId, playerId, name: document.getElementById('name').value.trim() || undefined }));
+      return;
+    }
+    flushOutbox();   // 连接期间排队的创建/加入请求此刻真正发出
+  };
+  ws.onclose = () => {
+    setConn('断开，重连中…', false);
+    // 断线时若有提交在途，解除锁定，重连后玩家可重新提交（服务端未收到则 submitted 仍为 false）
+    if (typeof pendingSubmit !== 'undefined' && pendingSubmit) { pendingSubmit = false; }
+    if (!reconnectTimer) reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 1500);
+  };
+  ws.onerror = () => { /* 错误会随后触发 onclose，统一在 onclose 处理重连 */ };
+  ws.onmessage = ev => { const m = JSON.parse(ev.data); handle(m); };
+}
+function sendMsg(o) {
+  if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); }
+  else { outbox.push(o); }   // 未连上先排队，避免消息被静默吞掉
+}
+
+document.getElementById('createBtn').onclick = () => {
+  if (!ws || ws.readyState !== 1) { alert('正在连接服务器，请稍候再点「创建房间」'); return; }
+  // 关键：创建新房间前，先丢弃本地残留会话 —— 否则刷新/重连会把玩家自动带回旧房间，
+  //   导致"新房间码"与"旧会话"错位，别人拿码加入就说"房间不存在"。
+  try { sessionStorage.removeItem('lswf'); } catch (e) {}
+  roomId = null; playerId = null; state = null; myActs = []; outRestored = true;
+  if (location.search) history.replaceState(null, '', location.origin + location.pathname);  // 去掉 ?room=，避免被链接带回旧房
+  sendMsg({ t: 'create', name: document.getElementById('name').value.trim() || '房主' });
+};
+document.getElementById('joinBtn').onclick = () => {
+  const code = document.getElementById('joinCode').value.trim().toUpperCase();
+  if (!code) return alert('请输入房间码');
+  if (!ws || ws.readyState !== 1) { alert('正在连接服务器，请稍候再点「加入」'); return; }
+  // 手动加入：丢弃旧会话，以输入的房间码为准（新身份）
+  try { sessionStorage.removeItem('lswf'); } catch (e) {}
+  roomId = null; playerId = null; outRestored = true;
+  sendMsg({ t: 'join', roomId: code, name: document.getElementById('name').value.trim() || '玩家' });
+};
+// 选势力页改名：重发一次 join（带 playerId ⇒ 服务端认出原身份，只更新名字，不会换号/丢势力）。
+//   服务端 registerName() 对「给了真名」直接改名；留空则保持原样（不会退回编号）。
+document.getElementById('pickNameBtn').onclick = () => {
+  const v = document.getElementById('pickName').value.trim();
+  if (!v) { alert('请先填写昵称（留空不会改变现在的名字）'); return; }
+  if (!ws || ws.readyState !== 1) { alert('连接已断开，请稍候重试'); return; }
+  if (!roomId || !playerId) { alert('尚未入房，请重新加入'); return; }
+  document.getElementById('name').value = v;   // 与大厅昵称框保持一致
+  ws.send(JSON.stringify({ t: 'join', roomId, playerId, name: v }));
+};
+
+function saveSession() { try { sessionStorage.setItem('lswf', JSON.stringify({ roomId, playerId })); } catch (e) {} }
+function loadSession() { try { const s = JSON.parse(sessionStorage.getItem('lswf') || 'null'); if (s && s.roomId && s.playerId) { roomId = s.roomId; playerId = s.playerId; } } catch (e) {} }
+
+function handle(m) {
+  if (m.t === 'created') { roomId = m.roomId; playerId = m.playerId; saveSession(); showInvite(); toPick(); }
+  else if (m.t === 'joined') {
+    const rejoin = (roomId === m.roomId && state);   // 重连补入：保持当前视图，交给随后的 state 渲染
+    roomId = m.roomId; playerId = m.playerId; saveSession();
+    showInvite();
+    if (!rejoin) toPick();
+  }
+  else if (m.t === 'error') {
+    pendingSubmit = false;
+    // 房间不存在：清掉会话回大厅，但保留 URL 里的 ?room=（那是链接指定的房间码，不能丢），
+    //   并提示用户核对房间码，而不是静默跳转把码也清掉。
+    if (/房间不存在/.test(m.text || '')) {
+      try { sessionStorage.removeItem('lswf'); } catch (e) {}
+      roomId = null; playerId = null; state = null; myActs = [];
+      document.getElementById('pick').classList.add('hidden');
+      document.getElementById('game').classList.add('hidden');
+      document.getElementById('lobby').classList.remove('hidden');
+      document.getElementById('hdrCode').textContent = '房间：—';
+      document.getElementById('leaveBtn').classList.add('hidden');
+      document.getElementById('copyBtn').classList.add('hidden');
+      document.getElementById('inviteUrl').classList.add('hidden');
+      alert('房间不存在：可能房间码有误，或房主已解散/离开了该房间。请让房主重新创建房间，并把新的房间码或邀请链接发给你。');
+      return;
+    }
+    alert(m.text);
+    renderActions();
+  }
+  else if (m.t === 'state') {
+    const prev = state;
+    state = m;
+    // 房主「再来一局」：检测到对局被重置（回到未开局）→ 清理上一局的本地残留，避免旧战报/旧胜利横幅串台
+    if (prev && prev.started && !m.started) {
+      myActs = []; pendingSubmit = false; lastElimSig = '';
+      const ob = document.getElementById('winBanner'); if (ob) ob.remove();
+      const om = document.getElementById('omen'); if (om) om.remove();
+      latePick = false;
+    }
+    // 服务端确认本回合已提交 → 此刻才清空本地行动，避免"UI 已清空但服务端没收到"的假提交
+    const me = m.yourFaction && m.factions ? m.factions[m.yourFaction] : null;
+    if (me && me.submitted) { myActs = []; pendingSubmit = false; }
+    // 【联机 bug 修复·配套】回合号变化（含断线期间被 AI 托管过了一回合）→ 清空本地未提交行动。
+    //   否则玩家重连后仍看到自己离线前点的"3 次练兵"，误以为仍生效，实则那一回合已由 AI 代打。
+    if (prev && typeof prev.round === 'number' && typeof m.round === 'number' && m.round !== prev.round) {
+      myActs = []; pendingSubmit = false;
+    }
+    render();
+  }
+}
+function showInvite() {
+  document.getElementById('hdrCode').textContent = '房间：' + roomId;
+  const url = location.origin + location.pathname + '?room=' + roomId;
+  const inp = document.getElementById('inviteUrl'); inp.value = url; inp.classList.remove('hidden');
+  document.getElementById('copyBtn').classList.remove('hidden');
+  document.getElementById('leaveBtn').classList.remove('hidden');
+}
+function toPick() { document.getElementById('lobby').classList.add('hidden'); document.getElementById('pick').classList.remove('hidden'); }
+
+// 旁观者中途入局入口
+document.getElementById('joinPlayBtn').onclick = () => { latePick = true; render(); };
+
+// 退出房间：清掉本地会话并回到大厅（否则刷新会被自动带回旧房）
+document.getElementById('leaveBtn').onclick = () => {
+  try { sessionStorage.removeItem('lswf'); } catch (e) {}
+  roomId = null; playerId = null; state = null; myActs = []; pendingSubmit = false; outRestored = false; latePick = false;
+  document.getElementById('pick').classList.add('hidden');
+  document.getElementById('game').classList.add('hidden');
+  document.getElementById('lobby').classList.remove('hidden');
+  document.getElementById('hdrCode').textContent = '房间：—';
+  document.getElementById('hdrFac').textContent = '势力：未选';
+  document.getElementById('inviteUrl').classList.add('hidden');
+  document.getElementById('copyBtn').classList.add('hidden');
+  location.href = location.origin + location.pathname;   // 去掉 ?room= 参数，彻底离开
+};
+
+function render() {
+  if (latePick && state.yourFaction) latePick = false;   // 已执掌势力 → 回到对局界面
+  document.getElementById('hdrCode').textContent = '房间：' + state.roomId;
+  document.getElementById('hdrFac').textContent = '势力：' + (state.yourFaction ? FNAME[state.yourFaction] : '未选');
+  document.getElementById('roundNo').textContent = state.round;
+
+  if (state.status === 'LOBBY' || !state.started || latePick) {          // latePick：旁观者主动选择"中途入局"
+    renderPick();
+    document.getElementById('pick').classList.remove('hidden');
+    document.getElementById('game').classList.add('hidden');
+    if (state.started) document.getElementById('pickIdentity').innerHTML =
+      '<span style="color:#b8860b;">对局进行中 · 可选择一个尚无人执掌的势力即刻入局（本轮沿用 AI 行动，下一回合起由你亲自操控）</span>';
+    return;
+  }
+  document.getElementById('pick').classList.add('hidden');
+  document.getElementById('game').classList.remove('hidden');
+
+  // 旁观者（未执掌任何势力，如出局后或未选就开局）：明确提示，避免行动区空白令人困惑
+  const spect = document.getElementById('spectatorTip');
+  if (spect) { spect.style.display = state.yourFaction ? 'none' : 'block'; }
+
+  renderMap(); renderFacPanels(); renderRel(); renderCommanders(); renderActions(); renderWish(); renderLog();
+  renderMandate();     // 天道天命：钉在对局页顶部（数据早已随快照下发，原先 UI 完全没显示）
+  renderLogModal();    // 放大弹层开着时同步刷新，否则它会停在打开那一刻的内容
+  playEliminationAnim(state.eliminatedThisTurn);
+
+  if (state.status === 'OVER') {
+    const old = document.getElementById('winBanner'); if (old) old.remove();
+    const w = document.createElement('div'); w.className = 'win'; w.id = 'winBanner';
+    w.innerHTML = `<div>★ ${FNAME[state.winner]} 胜利！（${state.winReason}）</div>`;
+    // 再来一局：仅房主可发起（保留房间与各方势力，重开一局）
+    if (state.isHost) {
+      const again = document.createElement('button');
+      again.id = 'againBtn'; again.textContent = '🔁 再来一局';
+      again.style.cssText = 'font-size:18px;padding:11px 30px;margin-top:12px;background:#8a6d3b;';
+      again.onclick = () => {
+        again.disabled = true; again.textContent = '正在重开…';
+        sendMsg({ t: 'again' });
+        setTimeout(() => { if (document.getElementById('againBtn')) { again.disabled = false; again.textContent = '🔁 再来一局'; } }, 4000);
+      };
+      w.appendChild(again);
+    } else {
+      const tip = document.createElement('div');
+      tip.className = 'tag'; tip.style.cssText = 'font-size:14px;margin-top:10px;';
+      tip.textContent = '等待房主开启「再来一局」…';
+      w.appendChild(tip);
+    }
+    document.getElementById('log').parentNode.insertBefore(w, document.getElementById('log'));
+  } else {
+    const old = document.getElementById('winBanner'); if (old) old.remove();   // 新回合/重开时清掉旧胜利横幅
+  }
+}
+
+let lastElimSig = '';
+function playEliminationAnim(list) {
+  if (!list || !list.length) return;
+  const sig = list.map(e => e.fac).join(',') + '@' + state.round;
+  if (sig === lastElimSig) return;          // 同一结算只播一次
+  lastElimSig = sig;
+  const queue = list.slice();                // 复制，避免污染 state
+  showOmen(queue);
+}
+function showOmen(queue) {
+  if (!queue.length) return;
+  const e = queue.shift();                    // 逐条播放
+  const fac = e.fac;
+  const isMe = state.yourFaction === fac;
+  const rune = { civilian: '⚑', bandit: '⚔', esper: '✦', merchant: '⚖', royalist: '♛' }[fac] || '☠';
+  const color = FCOLOR[fac] || '#c0392b';
+
+  const div = document.createElement('div'); div.id = 'omen';
+  div.innerHTML = `<div class="crack"></div>
+    <div class="omenBox">
+      <div class="omenRune" style="color:${color}">${rune}</div>
+      <div class="omenTitle" style="color:${color}">${FNAME[fac]} · 势 力 覆 灭</div>
+      <div class="omenSub">${isMe ? '你的基业就此崩塌，天下已无你立锥之地……' : `${FNAME[fac]}失去了最后一块地盘`}</div>
+      <div class="omenSub" style="margin-top:6px;color:#c0392b;">${e.reason || '失去所有地盘'}</div>
+      <div class="omenLine"></div>
+    </div>`;
+  document.body.appendChild(div);
+  setTimeout(() => {
+    div.remove();
+    if (queue.length) showOmen(queue);   // 连续出局依次播放
+  }, 3400);
+}
+
+// AI 编号：按 FKEYS5 固定顺序数「非人类方」—— 顺序稳定，编号才不会每回合乱跳。
+//   ⚠️ 选势力页与对局内**共用**这一套（原先选势力页写死「AI 托管」，
+//      同一个 AI 在选人页没编号、进对局后又有了，两边对不上）。
+function computeAiNo() {
+  const aiNo = {}; let n = 0;
+  FKEYS5.forEach(k => {
+    const fc = state && state.factions ? state.factions[k] : null;
+    if (fc && fc.controller !== 'human') { n++; aiNo[k] = n; }
+  });
+  return aiNo;
+}
+
+function renderPick() {
+  const box = document.getElementById('facCards'); box.innerHTML = '';
+  const aiNo = computeAiNo();
+  FKEYS5.forEach(f => {
+    const fc = state.factions[f];
+    const taken = fc.humanName;
+    const mine = state.yourFaction === f;
+    const div = document.createElement('div'); div.className = 'fac ' + f;
+    let statusTxt = taken ? ('玩家：' + taken) : (aiNo[f] ? `AI ${aiNo[f]}号 · 托管` : 'AI 托管');
+    if (mine) statusTxt = '✓ 你执掌';
+    div.innerHTML = `<h3>${fc.name}</h3><div class="res">人口 ${fc.pop} ｜ 粮 ${fc.food}<br>武 ${fc.weapon} ｜ 金 ${fc.gold}<br>声望 ${fc.prestige}${fc.spirit != null ? (' ｜ 精神 ' + fc.spirit + '/' + fc.spiritMax) : ''}${fc.silver != null ? (' ｜ 银票 ' + fc.silver + '/' + fc.silverMax) : ''}</div><div class="tag">${statusTxt}</div>`;
+    if (!taken || mine) {
+      const b = document.createElement('button');
+      b.textContent = mine ? '取消选择' : '选择';
+      b.onclick = () => sendMsg(mine ? { t: 'unpick', faction: f } : { t: 'pick', faction: f });
+      div.appendChild(b);
+    }
+    box.appendChild(div);
+  });
+  // 身份指示：让"我到底是不是房主"一眼可见，不再靠猜
+  const idEl = document.getElementById('pickIdentity');
+  if (idEl) {
+    const players = Object.values(state.factions || {}).filter(f => f.controller === 'human').map(f => f.humanName).filter(Boolean);
+    idEl.innerHTML = `房间码 <b>${state.roomId || roomId || '—'}</b> ｜ 你的身份：<b style="color:${state.isHost ? '#2e8b57' : '#b8860b'}">${state.isHost ? '房主' : '加入者'}</b>`
+      + ` ｜ 在座：${players.length ? players.join('、') : '仅你一人'}`;
+  }
+  // 昵称框只改 placeholder、不写 value —— 否则每次快照重绘都会冲掉玩家正在输入的内容
+  const pnEl = document.getElementById('pickName');
+  if (pnEl && !pnEl.value) {
+    const cur = (state.yourFaction && state.factions[state.yourFaction]) ? state.factions[state.yourFaction].humanName : '';
+    pnEl.placeholder = cur ? `当前：${cur}（可改）` : '留空则用「玩家N号」';
+  }
+  const hs = document.getElementById('hostStart'); hs.innerHTML = '';
+  if (state.isHost) {
+    const b = document.createElement('button');
+    b.textContent = '开始游戏';
+    b.style.fontSize = '18px'; b.style.padding = '12px 28px'; b.style.background = '#2e8b57';
+    b.onclick = () => { b.disabled = true; b.textContent = '正在开始…'; sendMsg({ t: 'start' }); setTimeout(() => { if (state && !state.started) { b.disabled = false; b.textContent = '开始游戏'; } }, 4000); };
+    hs.appendChild(b);
+  } else {
+    hs.innerHTML = '<span class="tag" style="color:#b8860b;font-weight:bold;">你是加入者，本局需等房主点「开始游戏」。若房主已离开，请让其重新创建房间。</span>';
+  }
+}
+
+/* ==MAPART:BEGIN== */
+/* 乱世版图 · 插画生成层（纯美术：地形／据点画法／驿道绕行）。
+   引擎里没有地形系统 —— 这里画的山川林田只是按据点语义补的装饰，不参与任何规则判定。
+   真源：design/map_v3_preview.html（本段是它的生成副本，勿手改；改图请改真源后跑
+   python tools/sync_map_art.py）。
+   对外只暴露 LswfMapArt：terrainSVG(sites) / artFor(kind, s, seed) / frameSVG() /
+   flag(x, y, color, s, fac) / crest(fac, x, y, w, h)（旗上五方纹章）/ el(tag, attrs) /
+   ART（id→插画类型）/ EDGE_BOW（驿道绕行）/ LABEL_ABOVE（地名上移）。 */
+const LswfMapArt = (() => {
+  /* ── 美术层专有常量（引擎中不存在这些概念） ── */
+const EDGE_BOW = { 'east_farm|old_capital': 34 };
+const ART = {
+  old_capital:  'capital',   // 王座 · 城郭宫殿
+  west_pass:    'fort',      // 天险要塞 · 关城
+  east_march:   'fort',      // 东境军寨 · 寨垒
+  north_fort:   'fort',      // 北境驿站 · 驿堡
+  watchtower:   'beacon',    // 烽火台 · 烽燧
+  iron_town:    'town',      // 铁矿镇 · 工坊聚落
+  port:         'harbor',    // 商港 · 码头
+  south_market: 'town',      // 南市集 · 市集
+  east_farm:    'farm',      // 东郊田庄 · 田庄
+  wild_field:   'farm',      // 沃野 · 大片农田
+  granary:      'village',   // 粮仓村 · 仓廪村落
+  ruins:        'ruins',     // 废墟群 · 断壁
+  salt_lake:    'lake',      // 盐湖 · 盐泽（自然）
+  dark_forest:  'forest',    // 黑森林 · 密林（自然）
+  mist_valley:  'mist',      // 雾隐谷 · 雾石（自然）
+  jade_spring:  'spring',    // 玉泉 · 泉眼（自然）
+};
+const LABEL_ABOVE = new Set(['granary', 'port']);
+
+const P = {                       // 调色（对齐参照图）
+  grass:'#d3e2a6', grassDark:'#c1d592',
+  sand:'#ecdcab', sandLine:'#cdb985',
+  water:'#8bd0de', waterLine:'#3f93a8', waterHi:'#cdeef5',
+  forestGround:'#b9d190',
+  field:'#e7d29b', fieldLine:'#bfa46c',
+  rock:'#b0afa8',
+  ink:'#3a3a33',
+};
+
+// 确定性伪随机：同一 seed 永远给同一套散布，刷新页面不会「树跑位」
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+// 在椭圆区域内散布 n 个点（面积均匀）
+function scatter(n, seed, { cx, cy, rx, ry, rot = 0, inner = 0 }) {
+  const r = rng(seed), out = [];
+  const ca = Math.cos(rot), sa = Math.sin(rot);
+  for (let i = 0; i < n; i++) {
+    const a = r() * Math.PI * 2;
+    const t = Math.sqrt(inner * inner + r() * (1 - inner * inner));
+    const dx = Math.cos(a) * t * rx, dy = Math.sin(a) * t * ry;
+    out.push([cx + dx * ca - dy * sa, cy + dx * sa + dy * ca, r()]);
+  }
+  return out;
+}
+const f = (n) => Math.round(n * 100) / 100;
+
+/* ── 植被 ── */
+function pine(x, y, s) {
+  const w = 7.4 * s, h = 19 * s;
+  return `<ellipse cx="${f(x + .8)}" cy="${f(y + 1.6)}" rx="${f(w)}" ry="${f(w * .62)}" fill="#7f8f60" opacity=".28"/>`
+       + `<path class="tree-pine" d="M ${f(x)} ${f(y - h)} L ${f(x + w)} ${f(y)} L ${f(x - w)} ${f(y)} Z"/>`
+       + `<path class="tree-pine" d="M ${f(x)} ${f(y - h * .62)} L ${f(x + w * .8)} ${f(y + h * .16)} L ${f(x - w * .8)} ${f(y + h * .16)} Z"/>`
+       + `<path class="tree-pine-hi" d="M ${f(x - w * .34)} ${f(y - h * .34)} L ${f(x)} ${f(y - h * .72)} L ${f(x + w * .12)} ${f(y - h * .34)} Z"/>`;
+}
+function roundTree(x, y, s) {
+  const r = 7 * s;
+  return `<ellipse cx="${f(x + 1)}" cy="${f(y + r * .92)}" rx="${f(r * 1.05)}" ry="${f(r * .52)}" fill="#7f8f60" opacity=".28"/>`
+       + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" class="tree-round"/>`
+       + `<path class="tree-round-hi" d="M ${f(x - r * .6)} ${f(y - r * .2)} a ${f(r * .62)} ${f(r * .62)} 0 0 1 ${f(r * .8)} ${f(-r * .58)} Z"/>`;
+}
+function shrub(x, y, s) {
+  const r = 4.6 * s;
+  return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" class="shrub"/>`
+       + `<circle cx="${f(x + r * .8)}" cy="${f(y + r * .3)}" r="${f(r * .72)}" class="shrub"/>`;
+}
+function tuft(x, y, s, cls = '') {
+  const h = 6 * s;
+  return `<path class="tuft ${cls}" d="M ${f(x)} ${f(y)} q ${f(-2.4 * s)} ${f(-h * .6)} ${f(-3.4 * s)} ${f(-h)}"
+    M ${f(x)} ${f(y)} q 0 ${f(-h * .8)} ${f(1.2 * s)} ${f(-h * 1.15)}
+    M ${f(x)} ${f(y)} q ${f(2.4 * s)} ${f(-h * .5)} ${f(3.6 * s)} ${f(-h * .9)}"/>`;
+}
+function rock(x, y, s) {
+  const w = 9 * s, h = 7 * s;
+  return `<path class="rock" d="M ${f(x - w)} ${f(y + h * .5)} L ${f(x - w * .45)} ${f(y - h * .6)}
+    L ${f(x + w * .5)} ${f(y - h * .75)} L ${f(x + w)} ${f(y + h * .3)} Z"/>`
+       + `<path class="rock-hi" d="M ${f(x - w * .45)} ${f(y - h * .6)} L ${f(x + w * .5)} ${f(y - h * .75)} L ${f(x + w * .2)} ${f(y - h * .05)} Z"/>`;
+}
+
+/* ── 建筑 ── */
+function house(x, y, s, roof = '') {
+  const w = 15 * s, h = 13 * s;
+  return `<ellipse cx="${f(x + 1)}" cy="${f(y + h * .62)}" rx="${f(w * .6)}" ry="${f(h * .3)}" class="house-shadow"/>`
+       + `<rect class="house-wall" x="${f(x - w / 2)}" y="${f(y - h * .18)}" width="${f(w)}" height="${f(h * .8)}" rx="1"/>`
+       + `<path class="house-roof ${roof}" d="M ${f(x - w * .62)} ${f(y - h * .18)} L ${f(x)} ${f(y - h * .78)} L ${f(x + w * .62)} ${f(y - h * .18)} Z"/>`
+       + `<rect x="${f(x - w * .12)}" y="${f(y + h * .3)}" width="${f(w * .24)}" height="${f(h * .32)}" fill="#6b5c3c" stroke="#3a3a33" stroke-width=".8"/>`;
+}
+// 闭合平滑曲线（Catmull-Rom → 三次贝塞尔）：据点地被与不规则地貌都用它，
+//   避免直连多边形那种「齿轮边」。
+function blobPath(x, y, rx, ry, seed, wob = 0.11) {
+  const r = rng(seed), n = 8, pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + (r() * 2 - 1) * wob;
+    pts.push([x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k]);
+  }
+  let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C ${f(c1x)} ${f(c1y)}, ${f(c2x)} ${f(c2y)}, ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d + ' Z';
+}
+// 聚落地块（不规则浅黄斑）
+function patch(x, y, rx, ry, seed) {
+  return `<path class="ground-patch" d="${blobPath(x, y, rx, ry, seed)}"/>`;
+}
+function field(x, y, w, h, rot = 0) {
+  let rows = '';
+  for (let i = 1; i < Math.floor(w / 8); i++) {
+    rows += `<path class="field-line" d="M ${f(x + i * 8)} ${f(y + 1.5)} L ${f(x + i * 8)} ${f(y + h - 1.5)}"/>`;
+  }
+  return `<g transform="rotate(${rot} ${f(x + w / 2)} ${f(y + h / 2)})">
+    <rect class="field" x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="2"/>${rows}
+    <rect class="field-inner" x="${f(x + 2.6)}" y="${f(y + 2.6)}" width="${f(w - 5.2)}" height="${f(h - 5.2)}" rx="1.5"/></g>`;
+}
+function wallRing(x, y, rx, ry, merlons = 10) {
+  let m = '';
+  for (let i = 0; i < merlons; i++) {
+    const a = -Math.PI / 2 + (i / merlons) * Math.PI * 2;
+    const cx = x + Math.cos(a) * rx, cy = y + Math.sin(a) * ry;
+    m += `<rect x="${f(cx - 2.1)}" y="${f(cy - 2.1)}" width="4.2" height="4.2" fill="#c19467" stroke="#8a6242" stroke-width=".8"/>`;
+  }
+  return `<ellipse class="wall" cx="${f(x)}" cy="${f(y)}" rx="${f(rx)}" ry="${f(ry)}"/>${m}`;
+}
+// 五方旗号（美术层专有，引擎里没有"旗"这个概念）
+//   取型自 design/flags/ 下的实拍风参照图，但**照小尺寸重画**：地图上旗布只有 18×13.5 单位，
+//   实拍大图缩下来纹章会糊成一团，所以只保留每方最强的识别元素 ——
+//     麦穗束＝平民（农桑立命）· 交叉双斧＋山峦＝土匪（刀口上讨生活）
+//     冕下铜钱＝商盟（通宝）· 宽冕＋宝石＝保皇党（法统）· 星芒竖眼＋泪坠＝异能者（灵视窥天）
+//   旗布也按参照图分质感：织锦（副带＋金/银内框＋流苏）／粗布（毛边＋补丁），见 FLAG_STYLE。
+//   纹章一律白色 —— 旗布保持 FCOLOR 方色，美术层不另立方色表。
+//   两类笔法：闭合形走 `.flag-crest`（白面），开口笔画走 `.flag-crest-l`（白线）——
+//   开口 path 没有填充面积，若错用白面 class 就只剩深色描边，在方色旗布上直接隐形。
+const FLAG_STYLE = {
+  //            副带       内框        流苏  毛边  补丁
+  civilian: { band: '#f2ecd6', frame: '#f6e7a8', tassel: 1, rag: 0, patch: 0 },
+  merchant: { band: '#f3e7cf', frame: '#f4d98a', tassel: 1, rag: 0, patch: 0 },
+  royalist:  { band: '#e6dcc0', frame: '#f4d98a', tassel: 1, rag: 0, patch: 0 },
+  esper:    { band: '',        frame: '#dcd6ea', tassel: 0, rag: 0, patch: 0 },
+  bandit:   { band: '',        frame: '#5a5347', tassel: 1, rag: 1, patch: 1 },
+};
+function crest(kind, x, y, w, h) {
+  const cx = x + w / 2, cy = y + h / 2, k = h / 15;  // 旗布按 20×15 单位设计，k＝纹章单位
+  const W = (d) => '<path class="flag-crest" d="' + d + '"/>';          // 白面（闭合形）
+  const L = (d) => '<path class="flag-crest-l" d="' + d + '"/>';        // 白线（开口笔画）
+  const D = (d) => '<path class="flag-crest-d" d="' + d + '"/>';        // 深色镂空（宝石瞳孔／钱孔）
+  const dot = (ax, ay, r, cls) => '<circle class="' + cls + '" cx="' + f(ax) + '" cy="' + f(ay) + '" r="' + f(r) + '"/>';
+  switch (kind) {
+    case 'civilian': {          // 麦穗束 —— 长菱形穗头 ＋ 三对斜梳齿 ＋ 茎 ＋ 束带
+      //   早先用「椭圆麦粒」，在局内 ~20px 的旗上读出来只是两个圆点 —— 宁可少也要认得出，
+      //   所以改成梳齿：每根是**闭合白面窄条**，小尺寸下边缘清晰。
+      let o = W('M ' + f(cx) + ' ' + f(cy - 5 * k) + ' L ' + f(cx + 1.15 * k) + ' ' + f(cy - 2.9 * k)
+             + ' L ' + f(cx) + ' ' + f(cy - 0.9 * k) + ' L ' + f(cx - 1.15 * k) + ' ' + f(cy - 2.9 * k) + ' Z');
+      const barb = (ax, ay, dir) => '<path class="flag-crest" d="M ' + f(ax) + ' ' + f(ay)
+        + ' L ' + f(ax + dir * 3.1 * k) + ' ' + f(ay - 1.9 * k) + ' L ' + f(ax + dir * 3.5 * k) + ' ' + f(ay - 0.35 * k)
+        + ' L ' + f(ax + dir * 0.55 * k) + ' ' + f(ay + 0.75 * k) + ' Z"/>';
+      for (let i = 0; i < 3; i++) {
+        const yy = cy - 2.6 * k + i * 1.5 * k;
+        o += barb(cx - 0.5 * k, yy, -1) + barb(cx + 0.5 * k, yy, 1);
+      }
+      o += W('M ' + f(cx - 0.45 * k) + ' ' + f(cy - 0.6 * k) + ' L ' + f(cx + 0.45 * k) + ' ' + f(cy - 0.6 * k)
+           + ' L ' + f(cx + 0.45 * k) + ' ' + f(cy + 3 * k) + ' L ' + f(cx - 0.45 * k) + ' ' + f(cy + 3 * k) + ' Z');
+      return o + W('M ' + f(cx - 3.1 * k) + ' ' + f(cy + 2.8 * k) + ' L ' + f(cx + 3.1 * k) + ' ' + f(cy + 2.8 * k)
+                 + ' L ' + f(cx + 2.3 * k) + ' ' + f(cy + 4.6 * k) + ' L ' + f(cx - 2.3 * k) + ' ' + f(cy + 4.6 * k) + ' Z');
+    }
+    case 'bandit': {            // 交叉双斧 ＋ 底岭
+      const e1 = [cx - 4.5 * k, cy + 2.4 * k], e2 = [cx + 3.2 * k, cy - 3.9 * k];
+      const e3 = [cx + 4.5 * k, cy + 2.4 * k], e4 = [cx - 3.2 * k, cy - 3.9 * k];
+      let o = L('M ' + f(e1[0]) + ' ' + f(e1[1]) + ' L ' + f(e2[0]) + ' ' + f(e2[1]))
+           + L('M ' + f(e3[0]) + ' ' + f(e3[1]) + ' L ' + f(e4[0]) + ' ' + f(e4[1]));
+      // 斧刃用**弯月**（外弧凸、内弧凹）——梯形块在小尺寸下只是白方块，看不出是斧
+      const axe = (ax, ay, rot) => '<path class="flag-crest" d="M ' + f(ax) + ' ' + f(ay)
+        + ' Q ' + f(ax + 1.6 * k) + ' ' + f(ay - 2.5 * k) + ' ' + f(ax + 4.1 * k) + ' ' + f(ay - 1.5 * k)
+        + ' Q ' + f(ax + 2.2 * k) + ' ' + f(ay - 0.5 * k) + ' ' + f(ax) + ' ' + f(ay) + ' Z'
+        + '" transform="rotate(' + rot + ' ' + f(ax) + ' ' + f(ay) + ')"/>';
+      o += axe(e1[0], e1[1], 0) + axe(e2[0], e2[1], 118)
+         + axe(e3[0], e3[1], 0) + axe(e4[0], e4[1], -118);
+      // 底岭：三座白面尖峰，双斧压在其上
+      o += W('M ' + f(cx - 5.4 * k) + ' ' + f(cy + 5.4 * k) + ' L ' + f(cx - 3.1 * k) + ' ' + f(cy + 2.9 * k)
+           + ' L ' + f(cx - 0.7 * k) + ' ' + f(cy + 5.4 * k) + ' Z');
+      o += W('M ' + f(cx - 1.9 * k) + ' ' + f(cy + 5.4 * k) + ' L ' + f(cx) + ' ' + f(cy + 3.4 * k)
+           + ' L ' + f(cx + 1.9 * k) + ' ' + f(cy + 5.4 * k) + ' Z');
+      o += W('M ' + f(cx + 1.5 * k) + ' ' + f(cy + 5.4 * k) + ' L ' + f(cx + 3.6 * k) + ' ' + f(cy + 3.2 * k)
+           + ' L ' + f(cx + 5.4 * k) + ' ' + f(cy + 5.4 * k) + ' Z');
+      return o;
+    }
+    case 'esper':               // 星芒竖眼 ＋ 泪坠
+      return L('M ' + f(cx - 5.2 * k) + ' ' + f(cy - 3.4 * k) + ' L ' + f(cx - 2.9 * k) + ' ' + f(cy - 2.3 * k))
+           + L('M ' + f(cx + 5.2 * k) + ' ' + f(cy - 3.4 * k) + ' L ' + f(cx + 2.9 * k) + ' ' + f(cy - 2.3 * k))
+           + W('M ' + f(cx - 4 * k) + ' ' + f(cy - 0.3 * k) + ' Q ' + f(cx) + ' ' + f(cy - 4.2 * k)
+             + ' ' + f(cx + 4 * k) + ' ' + f(cy - 0.3 * k) + ' Q ' + f(cx) + ' ' + f(cy + 3.6 * k)
+             + ' ' + f(cx - 4 * k) + ' ' + f(cy - 0.3 * k) + ' Z')
+           + '<ellipse class="flag-crest-d" cx="' + f(cx) + '" cy="' + f(cy - 0.4 * k)
+           + '" rx="' + f(1.15 * k) + '" ry="' + f(2.3 * k) + '"/>'
+           + W('M ' + f(cx) + ' ' + f(cy + 3.1 * k) + ' Q ' + f(cx + 1.45 * k) + ' ' + f(cy + 4.2 * k)
+             + ' ' + f(cx) + ' ' + f(cy + 5.3 * k) + ' Q ' + f(cx - 1.45 * k) + ' ' + f(cy + 4.2 * k)
+             + ' ' + f(cx) + ' ' + f(cy + 3.1 * k) + ' Z');
+    case 'merchant':            // 冕下铜钱（方孔通宝）—— 与保皇党的宽冕区分：冠窄、冠下有钱
+      return W('M ' + f(cx - 3.5 * k) + ' ' + f(cy - 3.1 * k) + ' L ' + f(cx - 3.5 * k) + ' ' + f(cy - 4.5 * k)
+             + ' L ' + f(cx - 1.5 * k) + ' ' + f(cy - 2.7 * k) + ' L ' + f(cx) + ' ' + f(cy - 5.6 * k)
+             + ' L ' + f(cx + 1.5 * k) + ' ' + f(cy - 2.7 * k) + ' L ' + f(cx + 3.5 * k) + ' ' + f(cy - 4.5 * k)
+             + ' L ' + f(cx + 3.5 * k) + ' ' + f(cy - 3.1 * k) + ' Z')
+           + dot(cx, cy + 0.7 * k, 3.2 * k, 'flag-crest')
+           + D('M ' + f(cx - 1.35 * k) + ' ' + f(cy - 0.65 * k) + ' L ' + f(cx + 1.35 * k) + ' ' + f(cy - 0.65 * k)
+             + ' L ' + f(cx + 1.35 * k) + ' ' + f(cy + 2.05 * k) + ' L ' + f(cx - 1.35 * k) + ' ' + f(cy + 2.05 * k) + ' Z');
+    case 'royalist':            // 宽冕 ＋ 中央宝石 ＋ 三粒珍珠
+      return W('M ' + f(cx - 4.7 * k) + ' ' + f(cy + 1.9 * k) + ' L ' + f(cx - 4.7 * k) + ' ' + f(cy - 2.2 * k)
+             + ' L ' + f(cx - 2.5 * k) + ' ' + f(cy - 0.3 * k) + ' L ' + f(cx) + ' ' + f(cy - 4.7 * k)
+             + ' L ' + f(cx + 2.5 * k) + ' ' + f(cy - 0.3 * k) + ' L ' + f(cx + 4.7 * k) + ' ' + f(cy - 2.2 * k)
+             + ' L ' + f(cx + 4.7 * k) + ' ' + f(cy + 1.9 * k) + ' Z')
+           + dot(cx, cy - 0.2 * k, 1.05 * k, 'flag-crest-d')
+           + dot(cx - 3.5 * k, cy + 2.9 * k, 0.72 * k, 'flag-crest')
+           + dot(cx + 3.5 * k, cy + 2.9 * k, 0.72 * k, 'flag-crest')
+           + dot(cx, cy + 3.5 * k, 0.6 * k, 'flag-crest');
+    default: return '';         // 无主／未知：不画纹章
+  }
+}
+// 旗：矩形燕尾旗布 ＋ 按方取型的织锦／粗布质感 ＋ 杆顶小球
+//   data-fac：方号，供调试与回归测试定位（纹章种类与它一一对应）
+function flag(x, y, color, s = 1, fac = '') {
+  const w = 20 * s, h = 15 * s, top = y - 22 * s, notch = 3.3 * s;
+  const st = FLAG_STYLE[fac] || { band: '', frame: '#d8cfb4', tassel: 0, rag: 0, patch: 0 };
+  const rx = x + w, by = top + h, my = top + h / 2;
+  const cloth = 'M ' + f(x) + ' ' + f(top) + ' L ' + f(rx) + ' ' + f(top)
+              + ' L ' + f(rx - notch) + ' ' + f(my) + ' L ' + f(rx) + ' ' + f(by) + ' L ' + f(x) + ' ' + f(by) + ' Z';
+  // 内框：沿旗布内缩 1.3 单位描一道包边（织锦的锁边）
+  const inset = 1.3 * s, iw = w - inset * 2, ih = h - inset * 2, ib = top + inset;
+  const frame = 'M ' + f(x + inset) + ' ' + f(ib) + ' L ' + f(x + inset + iw) + ' ' + f(ib)
+              + ' L ' + f(x + inset + iw - notch * 0.7) + ' ' + f(ib + ih / 2) + ' L ' + f(x + inset + iw) + ' ' + f(ib + ih)
+              + ' L ' + f(x + inset) + ' ' + f(ib + ih) + ' Z';
+  let o = '<g class="flag" data-fac="' + fac + '">'
+        + '<path class="flag-pole" d="M ' + f(x) + ' ' + f(y + 5) + ' L ' + f(x) + ' ' + f(top - 2) + '"/>'
+        + '<circle class="flag-knob" cx="' + f(x) + '" cy="' + f(top - 3.3 * s) + '" r="' + f(1.5 * s) + '"/>'
+        + '<path class="flag-cloth" d="' + cloth + '" fill="' + color + '"/>';
+  if (st.band) {                                   // 织锦副带（横贯上部的浅色带）
+    o += '<path class="flag-band" d="M ' + f(x) + ' ' + f(top + 0.4 * s) + ' L ' + f(rx) + ' ' + f(top + 0.4 * s)
+       + ' L ' + f(rx) + ' ' + f(top + 2 * s) + ' L ' + f(x) + ' ' + f(top + 2 * s) + ' Z" fill="' + st.band + '"/>'
+       + '<path class="flag-band-line" d="M ' + f(x) + ' ' + f(top + 2 * s) + ' L ' + f(rx) + ' ' + f(top + 2 * s) + '"/>';
+  }
+  o += '<path class="flag-frame" d="' + frame + '" stroke="' + st.frame + '"/>';
+  if (st.rag) {                                   // 粗布毛边：左缘与上缘的撕口短刺
+    for (let i = 0; i < 6; i++) {
+      const yy = top + 1.4 * s + i * 1.9 * s;
+      o += '<path class="flag-rag" d="M ' + f(x - 0.5 * s) + ' ' + f(yy) + ' L ' + f(x - 1.7 * s) + ' ' + f(yy - 0.5 * s) + '"/>';
+    }
+    for (let i = 0; i < 8; i++) {
+      const xx = x + 1.2 * s + i * 1.95 * s;
+      o += '<path class="flag-rag" d="M ' + f(xx) + ' ' + f(top - 0.5 * s) + ' L ' + f(xx - 0.4 * s) + ' ' + f(top - 1.7 * s) + '"/>';
+    }
+  }
+  if (st.patch) {                                 // 粗布补丁（旗角一块旧布 ＋ 两颗铆钉）
+    o += '<path class="flag-patch" d="M ' + f(x + 0.6 * s) + ' ' + f(by - 4.4 * s) + ' L ' + f(x + 5.4 * s) + ' ' + f(by - 4.4 * s)
+       + ' L ' + f(x + 5.4 * s) + ' ' + f(by - 1 * s) + ' L ' + f(x + 0.6 * s) + ' ' + f(by - 1 * s) + ' Z"/>'
+       + '<circle class="flag-rivet" cx="' + f(x + 1.5 * s) + '" cy="' + f(by - 3.4 * s) + '" r="' + f(0.55 * s) + '"/>'
+       + '<circle class="flag-rivet" cx="' + f(x + 4.5 * s) + '" cy="' + f(by - 3.4 * s) + '" r="' + f(0.55 * s) + '"/>';
+  }
+  if (st.tassel) {                                // 旗底流苏
+    for (let i = 0; i < 4; i++) {
+      const xx = x + 2 * s + i * 4.1 * s;
+      o += '<path class="flag-tassel" d="M ' + f(xx) + ' ' + f(by) + ' L ' + f(xx) + ' ' + f(by + 2.1 * s) + '"/>';
+    }
+  }
+  // 纹章比旗布中心略低：上缘要给副带让出 2 单位（商盟冕顶／保皇冕顶都在那儿）
+  return o + '<g transform="translate(0 ' + f(h * 0.075) + ')">' + crest(fac, x, top, w, h) + '</g></g>';
+}
+function waveMark(x, y, s = 1, rot = 0) {
+  return `<path class="wave" d="M ${f(x - 7 * s)} ${f(y)} q ${f(3.5 * s)} ${f(-3.6 * s)} ${f(7 * s)} 0 t ${f(7 * s)} 0" transform="rotate(${rot} ${f(x)} ${f(y)})"/>`;
+}
+// 桥：长轴沿驿道走向，跨过河道（参照图里镇中也有桥）
+function bridge(x, y, rot) {
+  return `<g transform="rotate(${f(rot)} ${f(x)} ${f(y)})">
+    <rect x="${f(x - 13)}" y="${f(y - 5.2)}" width="26" height="10.4" rx="2.4" fill="#eadcb2" stroke="#8a6f45" stroke-width="1.3"/>
+    <path fill="none" stroke="#8a6f45" stroke-width="1.2" d="M ${f(x - 11.5)} ${f(y - 4.6)} L ${f(x - 11.5)} ${f(y + 4.6)} M ${f(x + 11.5)} ${f(y - 4.6)} L ${f(x + 11.5)} ${f(y + 4.6)}"/>
+    <path fill="none" stroke="#c2a874" stroke-width="1.1" d="M ${f(x - 12)} ${f(y)} L ${f(x + 12)} ${f(y)}"/>
+  </g>`;
+}
+function mound(x, y, s) {
+  return `<path fill="#cbe0a2" stroke="#aac286" stroke-width="1" stroke-linejoin="round"
+    d="M ${f(x - 15 * s)} ${f(y)} q ${f(15 * s)} ${f(-12 * s)} ${f(30 * s)} 0 Z"/>`
+       + `<path fill="none" stroke="#b9d091" stroke-width="1" d="M ${f(x - 8 * s)} ${f(y - .8)} q ${f(8 * s)} ${f(-6.4 * s)} ${f(16 * s)} 0"/>`;
+}
+function mist(x, y, w) {
+  return `<path fill="none" stroke="#e6f2f6" stroke-width="4.5" stroke-linecap="round" opacity=".85"
+    d="M ${f(x - w / 2)} ${f(y)} q ${f(w * .25)} ${-6} ${f(w * .5)} 0 t ${f(w * .5)} 0"/>`;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ③ 地形层（美术层，不参与规则）
+   ══════════════════════════════════════════════════════════════ */
+function terrainSVG(sites) {
+  const SITES = sites;   // 由调用方注入真实对局快照
+  const o = [];
+  const notNearSite = (x, y, pad = 26) => !SITES.some(s => Math.hypot(s.x - x, s.y - y) < pad);
+
+  /* — 东北黄土岗（沙地） — */
+  o.push(`<path fill="${P.sand}" stroke="${P.sandLine}" stroke-width="1.4" stroke-linejoin="round"
+    d="M 352 26 C 396 -8, 468 -30, 556 -34 L 700 -40 L 700 128 C 646 138, 596 126, 552 112
+       C 494 94, 436 74, 398 50 C 378 38, 360 44, 352 26 Z"/>`);
+  // 沙丘纹
+  for (const [x, y] of [[404, 74], [452, 96], [512, 118], [566, 60], [620, 96], [392, 12], [478, 26], [560, 132]])
+    o.push(`<path fill="none" stroke="${P.sandLine}" stroke-width="1.2" opacity=".8" d="M ${x - 15} ${y} q 15 -6 30 0"/>`);
+
+  /* — 东侧灰岩崖壁：一块断崖面（外框 + 三处受光面 + 裂隙 + 基座阴影） — */
+  o.push(`<path fill="#9d9c95" opacity=".28" d="M 586 262 C 592 208, 600 154, 616 110 C 632 66, 656 34, 684 16
+       L 700 10 L 700 268 Z"/>`);
+  o.push(`<path class="cliff" d="M 592 250 C 598 198, 606 148, 620 106 C 634 64, 656 32, 684 14 L 700 8 L 700 256 Z"/>`);
+  o.push(`<path class="cliff-hi" d="M 620 106 L 652 82 L 666 116 L 632 138 Z"/>`);
+  o.push(`<path class="cliff-hi" d="M 606 188 L 640 166 L 654 196 L 618 218 Z"/>`);
+  o.push(`<path class="cliff-hi" d="M 668 42 L 696 32 L 700 74 L 676 78 Z"/>`);
+  o.push(`<path class="cliff-hi" d="M 600 236 L 624 226 L 630 246 L 606 252 Z"/>`);
+  o.push(`<path class="cliff-line" d="M 618 132 C 626 154, 622 178, 612 200 M 650 84 C 660 108, 654 130, 642 152
+       M 662 122 C 672 140, 668 158, 658 176 M 600 226 C 610 214, 616 198, 620 182"/>`);
+
+  /* — 北岭：松林成片 — */
+  o.push(`<path fill="${P.forestGround}" opacity=".72" d="M 18 30 C 58 -6, 142 -22, 236 -16
+       C 306 -12, 344 30, 322 76 C 300 122, 216 142, 132 134 C 62 128, 22 92, 16 60 Z"/>`);
+  const pines = scatter(150, 20261013, { cx: 176, cy: 60, rx: 166, ry: 84 });
+  for (const [x, y, t] of pines) {
+    if (!notNearSite(x, y, 24)) continue;
+    o.push(pine(x, y, .78 + t * .5));
+  }
+  // 林间灌木
+  for (const [x, y] of [[70, 118], [118, 60], [214, 116], [286, 62], [42, 74]]) o.push(shrub(x, y, 1.1));
+
+  /* — 黑森林：阔叶密林 — */
+  o.push(`<path fill="${P.forestGround}" opacity=".92" d="M 404 330 C 418 292, 452 272, 490 276
+       C 528 280, 552 306, 550 340 C 548 376, 516 400, 476 398 C 436 396, 408 366, 404 330 Z"/>`);
+  const broad = scatter(52, 777001, { cx: 478, cy: 336, rx: 64, ry: 54 });
+  for (const [x, y, t] of broad) {
+    if (!notNearSite(x, y, 26)) continue;
+    o.push(roundTree(x, y, .8 + t * .55));
+  }
+
+  /* — 雾隐谷：雾石 + 岩柱 — */
+  for (const [x, y] of [[540, 214], [576, 208], [592, 246], [534, 268], [568, 292]]) o.push(rock(x, y, 1.05));
+  o.push(mist(556, 224, 82), mist(574, 240, 66), mist(540, 300, 58));
+
+  /* — 盐湖 + 沼泽 — */
+  o.push(`<path fill="${P.water}" stroke="${P.waterLine}" stroke-width="2" stroke-linejoin="round"
+    d="M 20 300 C 28 280, 54 270, 78 276 C 100 282, 112 300, 108 320
+       C 104 340, 82 352, 58 350 C 34 348, 14 332, 16 314 Z"/>`);
+  o.push(`<path fill="#eef7f2" opacity=".8" d="M 40 300 q 12 -7 24 0 q -12 9 -24 0 Z"/>`);
+  o.push(`<path fill="#eef7f2" opacity=".7" d="M 74 322 q 10 -6 20 0 q -10 8 -20 0 Z"/>`);
+  o.push(waveMark(52, 316, 1.1), waveMark(84, 336, .95));
+  for (const [x, y] of [[24, 348], [40, 360], [62, 366], [92, 356], [116, 336], [12, 326]])
+    o.push(tuft(x, y, 1.15));
+
+  /* — 东南海域：岸线 + 沿岸浅滩 + 深水 + 波纹 + 沙洲 — */
+  o.push(`<path class="sea" d="M 372 500 C 420 476, 470 450, 516 422 C 564 392, 610 364, 656 346 L 700 336 L 700 500 Z"/>`);
+  o.push(`<path fill="#a8dde8" opacity=".8" d="M 372 500 C 420 476, 470 450, 516 422 C 564 392, 610 364, 656 346
+       L 668 352 C 616 372, 566 402, 520 432 C 474 462, 424 488, 384 500 Z"/>`);
+  o.push(`<path class="sea-deep" opacity=".4" d="M 486 500 C 528 476, 574 442, 620 406 C 650 384, 676 370, 700 362 L 700 500 Z"/>`);
+  for (const [x, y, s, r] of [[406, 480, 1.0, -10], [452, 458, 1.1, -14], [500, 432, 1.0, -16],
+                              [548, 404, 1.15, -18], [596, 376, 1.0, -20], [640, 354, 1.05, -24],
+                              [556, 452, .95, -6], [612, 420, 1.0, -12], [664, 396, 1.05, -18],
+                              [462, 494, .9, -8], [628, 466, .95, -10]])
+    o.push(waveMark(x, y, s, r));
+  // 河口沙嘴（河水入海处积沙）
+  o.push(`<ellipse cx="452" cy="472" rx="24" ry="9" fill="#eadcb2" stroke="#c0aa78" stroke-width="1.2" opacity=".95"/>`);
+  o.push(`<ellipse cx="446" cy="470" rx="12" ry="4.6" fill="#f2e8c8" opacity=".9"/>`);
+  // 沙洲（露出水面的小岛）
+  o.push(`<ellipse cx="612" cy="452" rx="17" ry="10" fill="#eadcb2" stroke="#c0aa78" stroke-width="1.3"/>`);
+  o.push(`<ellipse cx="612" cy="449" rx="10" ry="5.4" fill="#cfe0a8"/>`);
+  o.push(roundTree(607, 446, .7), rock(621, 451, .5));
+  o.push(`<ellipse cx="684" cy="474" rx="24" ry="11" fill="#eadcb2" stroke="#c0aa78" stroke-width="1.3"/>`);
+  o.push(`<ellipse cx="682" cy="471" rx="14" ry="6" fill="#cfe0a8"/>`);
+  o.push(`<text class="label" x="546" y="482" style="font-size:11px">东海</text>`);
+
+  /* — 水系 —
+     主河：盐湖（水源）→ 粮仓村南 → 商港南（河口港）→ 入海；溪流：玉泉灵眼北流入盐湖。
+     走向按据点语义定：湖 → 水边屯粮的村 → 河口商港 → 海，一站不跳。 */
+  const main = 'M 74 324 Q 152 358 206 396 Q 266 428 330 414 Q 372 404 404 424 Q 436 444 462 476';
+  const creek = 'M 56 394 Q 58 352 76 328';
+  for (const d of [main, creek]) {
+    o.push(`<path class="water-out" d="${d}"/>`);
+    o.push(`<path class="water-in" d="${d}"/>`);
+    o.push(`<path class="water-hi" d="${d}"/>`);
+  }
+  for (const [x, y, r] of [[112, 340, 18], [172, 372, 24], [250, 416, -8], [320, 396, 14], [400, 414, 30], [450, 460, 36], [64, 362, -78]])
+    o.push(waveMark(x, y, .85, r));
+  // 桥：粮仓村↔沃野 在 (191,391) 跨河；商港↔南市集 在 (335,391) 跨河（角度＝驿道走向）
+  o.push(bridge(191, 391, 118));
+  o.push(bridge(338, 411, 128));
+
+
+  /* — 平原田块 — */
+  o.push(field(506, 56, 46, 26, -3), field(540, 100, 42, 24, 2), field(494, 108, 34, 22, -2));
+  o.push(field(112, 452, 46, 24, 0), field(146, 476, 40, 20, 0), field(92, 410, 34, 20, 0));
+  o.push(field(240, 348, 36, 20, 0), field(178, 396, 34, 20, 0));
+  o.push(field(268, 454, 34, 20, 0));
+  o.push(field(244, 148, 58, 32, 2), field(316, 158, 48, 28, -2));
+
+  /* — 零星小林（让平原不平） — */
+  const woods = [
+    { cx: 352, cy: 248, rx: 34, ry: 24, n: 8, seed: 3101 },
+    { cx: 302, cy: 332, rx: 25, ry: 19, n: 6, seed: 3102 },
+    { cx: 100, cy: 232, rx: 23, ry: 18, n: 5, seed: 3103 },
+    { cx: 248, cy: 196, rx: 24, ry: 17, n: 6, seed: 3104 },
+    { cx: 604, cy: 296, rx: 20, ry: 15, n: 4, seed: 3105 },
+  ];
+  for (const w of woods) {
+    for (const [x, y, t] of scatter(w.n, w.seed, { cx: w.cx, cy: w.cy, rx: w.rx, ry: w.ry })) {
+      if (!notNearSite(x, y, 30)) continue;
+      if (t < .3) o.push(shrub(x, y, .9));
+      else o.push(roundTree(x, y, .7 + t * .5));
+    }
+  }
+
+  /* — 草丘（成片圆丘，参照图里平原上的浅色坡） — */
+  for (const [x, y, sc] of [[228, 322, 1.05], [392, 222, .95], [148, 224, .85], [516, 292, .9],
+                            [286, 452, .95], [596, 210, .8], [116, 372, .75]])
+    o.push(mound(x, y, sc));
+
+  /* — 追加田块（近畿 · 西南平畴 · 北岭下） — */
+  o.push(field(356, 116, 30, 19, 2), field(392, 126, 26, 17, -2));
+  o.push(field(620, 116, 32, 20, 0), field(628, 142, 26, 17, 0));
+  o.push(field(112, 470, 34, 20, 0), field(74, 196, 30, 19, 0));
+  o.push(field(222, 474, 30, 18, 0), field(438, 26, 28, 17, 0));
+
+  /* — 草原散点：树 · 草丛 · 石 — */
+  const lone = scatter(48, 424242, { cx: 300, cy: 250, rx: 300, ry: 210 });
+  for (const [x, y, t] of lone) {
+    if (!notNearSite(x, y, 34)) continue;
+    if (t < .45) o.push(roundTree(x, y, .72 + t * .4));
+    else if (t < .75) o.push(shrub(x, y, .95));
+    else o.push(tuft(x, y, 1.05));
+  }
+  const sandTufts = scatter(22, 909090, { cx: 520, cy: 60, rx: 140, ry: 80 });
+  for (const [x, y] of sandTufts) {
+    if (!notNearSite(x, y, 30)) continue;
+    o.push(tuft(x, y, 1.0, 'sand'));
+  }
+  for (const [x, y] of [[196, 200], [356, 262], [430, 232], [92, 372], [266, 300], [342, 92], [466, 268], [50, 452]])
+    o.push(rock(x, y, .85));
+
+  /* — 细微草点：让大片草地不至于空 — */
+  for (const [x, y, t] of scatter(40, 515151, { cx: 300, cy: 262, rx: 320, ry: 226 })) {
+    if (!notNearSite(x, y, 26)) continue;
+    if (t < .55) o.push(tuft(x, y, .8));
+    else o.push(`<circle cx="${f(x)}" cy="${f(y)}" r="1.1" fill="#a8c286" opacity=".8"/>`);
+  }
+
+  return o.join('\n');
+}
+
+function artFor(kind, s, seed) {
+  const { x, y } = s;
+  const o = [];
+  const r = rng(seed);
+  const jitter = (a) => (r() - .5) * a;
+
+  switch (kind) {
+    case 'capital': {   // 城郭 + 宫殿
+      o.push(patch(x, y, 40, 31, seed + 13));
+      o.push(wallRing(x, y, 34, 25, 14));
+      o.push(house(x, y + 4, 1.5, 'dark'));
+      o.push(house(x - 13, y + 6, .95), house(x + 13, y + 6, .95));
+      o.push(house(x, y - 9, 1.0, 'warm'));
+      o.push(tuft(x - 26, y + 16, .9), tuft(x + 26, y + 14, .9));
+      break;
+    }
+    case 'fort': {      // 关城 / 寨垒
+      o.push(patch(x, y, 30, 23, seed + 13));
+      o.push(wallRing(x, y, 25, 19, 10));
+      o.push(house(x, y + 1, 1.25, 'dark'));
+      o.push(house(x - 12, y + 5, .88), house(x + 12, y + 5, .88));
+      o.push(house(x - 3, y - 9, .72, 'warm'));
+      o.push(rock(x - 30, y + 14, .8), rock(x + 30, y + 12, .75));
+      break;
+    }
+    case 'beacon': {    // 烽燧：夯土台基 + 台上木楼 + 烽火
+      o.push(patch(x, y, 23, 18, seed + 13));
+      o.push(`<path d="M ${x - 11} ${y + 12} L ${x - 7} ${y - 4} L ${x + 7} ${y - 4} L ${x + 11} ${y + 12} Z" fill="#dbc79c" stroke="#3a3a33" stroke-width="1" stroke-linejoin="round"/>`);
+      o.push(`<path fill="none" stroke="#b9a172" stroke-width="1" d="M ${x - 9.4} ${y + 4} L ${x + 9.4} ${y + 4} M ${x - 8.2} ${y - 0.5} L ${x + 8.2} ${y - 0.5}"/>`);
+      o.push(`<rect x="${x - 6}" y="${y - 15}" width="12" height="11" rx="1" fill="#cdaa6e" stroke="#3a3a33" stroke-width="1"/>`);
+      o.push(`<path d="M ${x - 9} ${y - 15} L ${x} ${y - 22} L ${x + 9} ${y - 15} Z" fill="#7d4230" stroke="#3a3a33" stroke-width="1" stroke-linejoin="round"/>`);
+      o.push(`<path d="M ${x} ${y - 23} C ${x + 4.4} ${y - 28}, ${x + 2.6} ${y - 33}, ${x} ${y - 37} C ${x - 2.6} ${y - 33}, ${x - 4.4} ${y - 28}, ${x} ${y - 23} Z" fill="#efa93c" stroke="#c1731f" stroke-width="1"/>`);
+      o.push(`<path d="M ${x} ${y - 25} C ${x + 2.2} ${y - 28}, ${x + 1.3} ${y - 31}, ${x} ${y - 33} C ${x - 1.3} ${y - 31}, ${x - 2.2} ${y - 28}, ${x} ${y - 25} Z" fill="#f8dc86"/>`);
+      o.push(`<circle cx="${x + 5.5}" cy="${y - 41}" r="3.2" fill="#e9e5da" opacity=".85"/>`);
+      o.push(`<circle cx="${x - 3.5}" cy="${y - 46}" r="2.2" fill="#e9e5da" opacity=".6"/>`);
+      o.push(house(x - 16, y + 9, .72));
+      break;
+    }
+    case 'town': {      // 镇 / 市集
+      o.push(patch(x, y, 27, 21, seed + 13));
+      o.push(field(x - 34, y + 10, 22, 14, 0));
+      o.push(field(x + 14, y + 12, 20, 13, 0));
+      o.push(house(x - 8, y + 2, .95, 'warm'), house(x + 7, y + 4, .9));
+      o.push(house(x + 1, y - 8, .85, 'dark'));
+      o.push(house(x + 16, y - 5, .72));
+      o.push(tuft(x - 18, y - 10, .9));
+      break;
+    }
+    case 'harbor': {    // 商港：码头 + 船
+      o.push(patch(x, y - 6, 26, 18, 0));
+      // 栈桥：自聚落向南伸入河道（主河在商港南侧约 y+30 处）
+      o.push(`<rect x="${x - 2.8}" y="${y + 9}" width="5.6" height="40" rx="1.5" fill="#c9ac78" stroke="#8a6f45" stroke-width="1"/>`);
+      o.push(`<rect x="${x - 9}" y="${y + 9}" width="18" height="4.4" rx="1.5" fill="#d6bb87" stroke="#8a6f45" stroke-width="1"/>`);
+      o.push(`<rect x="${x - 9}" y="${y + 44}" width="24" height="5" rx="1.5" fill="#d6bb87" stroke="#8a6f45" stroke-width="1"/>`);
+      o.push(house(x - 10, y - 5, .95, 'warm'), house(x + 8, y - 7, .85, 'dark'));
+      // 小船（泊在桥下水面上）
+      o.push(`<path d="M ${x + 14} ${y + 52} q 7 3.6 14 0 l -2.6 4.4 q -4.4 2.6 -8.8 0 Z" fill="#e0cba0" stroke="#3a3a33" stroke-width=".9"/>`);
+      o.push(`<path d="M ${x + 21} ${y + 52} l 0 -10 l 7 7 Z" fill="#f4ecd6" stroke="#3a3a33" stroke-width=".9"/>`);
+      break;
+    }
+    case 'farm': {      // 田庄：大片田
+      o.push(field(x - 44, y - 22, 34, 22, 0));
+      o.push(field(x + 6, y - 20, 32, 20, 0));
+      o.push(field(x - 38, y + 12, 30, 19, 0));
+      o.push(field(x + 2, y + 14, 28, 18, 0));
+      o.push(house(x - 6, y + 2, .9, 'warm'), house(x + 10, y + 3, .78));
+      o.push(`<circle cx="${x - 26}" cy="${y - 2}" r="4.6" fill="#e0c07a" stroke="#a98545" stroke-width=".9"/>`);
+      o.push(`<circle cx="${x - 26}" cy="${y - 8}" r="3.4" fill="#e8cd92" stroke="#a98545" stroke-width=".9"/>`);
+      break;
+    }
+    case 'village': {   // 村落 + 仓廪
+      o.push(patch(x, y, 24, 19, seed + 13));
+      o.push(field(x - 32, y + 8, 20, 13, 0));
+      o.push(house(x - 7, y + 3, .9), house(x + 8, y + 5, .8, 'warm'), house(x + 1, y - 8, .78, 'dark'));
+      // 粮囤
+      o.push(`<ellipse cx="${x + 18}" cy="${y - 8}" rx="6" ry="4.4" fill="#e2c98f" stroke="#a98545" stroke-width="1"/>`);
+      o.push(`<path d="M ${x + 12} ${y - 8} a 6 4.4 0 0 1 12 0 Z" fill="#c9a468" stroke="#a98545" stroke-width="1"/>`);
+      break;
+    }
+    case 'ruins': {     // 断壁残垣
+      o.push(`<path fill="#ded2b4" opacity=".7" d="M ${x - 26} ${y - 16} C ${x - 6} ${y - 24}, ${x + 12} ${y - 22}, ${x + 26} ${y - 14}
+        C ${x + 32} ${y + 4}, ${x + 20} ${y + 18}, ${x - 2} ${y + 20} C ${x - 22} ${y + 20}, ${x - 32} ${y + 2}, ${x - 26} ${y - 16} Z"/>`);
+      o.push(`<path class="wall-thin" d="M ${x - 18} ${y + 4} L ${x - 18} ${y - 10} L ${x - 4} ${y - 10}"/>`);
+      o.push(`<path class="wall-thin" d="M ${x + 6} ${y + 10} L ${x + 6} ${y - 4} L ${x + 20} ${y - 4}"/>`);
+      o.push(`<path class="wall-thin" d="M ${x - 4} ${y - 2} L ${x + 8} ${y - 2}"/>`);
+      o.push(rock(x + 20, y + 12, .85), rock(x - 22, y + 14, .7), rock(x + 2, y + 16, .6));
+      o.push(house(x - 2, y + 2, .62, 'dark'));
+      // 乌鸦/枯枝
+      o.push(`<path fill="none" stroke="#6b5c3c" stroke-width="1.4" stroke-linecap="round" d="M ${x + 24} ${y - 14} l 0 -9 M ${x + 24} ${y - 22} l 5 3 M ${x + 24} ${y - 19} l -5 3"/>`);
+      break;
+    }
+    case 'lake': {      // 盐湖（自然，不画房）
+      o.push(`<ellipse cx="${x + 4}" cy="${y + 12}" rx="30" ry="14" fill="#eef7f2" opacity=".75"/>`);
+      o.push(`<path fill="#f6fbf7" opacity=".9" d="M ${x - 20} ${y + 12} q 10 -8 22 -2 q -10 10 -22 2 Z"/>`);
+      o.push(`<path fill="#f6fbf7" opacity=".8" d="M ${x + 8} ${y + 20} q 9 -6 18 0 q -9 8 -18 0 Z"/>`);
+      o.push(rock(x - 24, y - 6, .8), rock(x + 22, y - 10, .7));
+      o.push(tuft(x - 12, y + 28, 1.05), tuft(x + 16, y + 30, .95));
+      break;
+    }
+    case 'forest': {    // 密林核心（比周围密）
+      o.push(`<circle cx="${x}" cy="${y}" r="20" fill="#a7c47c" opacity=".55"/>`);
+      for (const [dx, dy, sc] of [[-13, -6, 1.05], [0, -13, 1.15], [13, -5, 1.0],
+                                  [-8, 7, 1.1], [7, 8, 1.0], [0, -2, 1.25], [16, 12, .85], [-17, 12, .8]])
+        o.push(roundTree(x + dx, y + dy, sc));
+      o.push(`<path class="terr-mark" d="M ${x} ${y - 27} A 27 27 0 1 1 ${x - .1} ${y - 27}"/>`);
+      break;
+    }
+    case 'mist': {      // 雾谷：岩柱 + 雾
+      o.push(`<ellipse cx="${x}" cy="${y + 6}" rx="26" ry="17" fill="#c8d8c0" opacity=".5"/>`);
+      o.push(`<path class="cliff" d="M ${x - 16} ${y + 12} L ${x - 9} ${y - 14} L ${x - 1} ${y + 12} Z"/>`);
+      o.push(`<path class="cliff" d="M ${x + 1} ${y + 12} L ${x + 9} ${y - 20} L ${x + 18} ${y + 12} Z"/>`);
+      o.push(mist(x, y - 2, 54), mist(x + 4, y + 14, 44));
+      break;
+    }
+    case 'spring': {    // 玉泉：泉眼 + 石
+      o.push(`<path fill="${P.water}" stroke="${P.waterLine}" stroke-width="1.6" d="${blobPath(x, y + 5, 16, 10, 601)}"/>`);
+      o.push(`<path fill="none" stroke="#e8f7fb" stroke-width="1.5" opacity=".9" d="M ${x - 8} ${y + 5} q 8 -5 16 0"/>
+      <path fill="none" stroke="#e8f7fb" stroke-width="1.3" opacity=".75" d="M ${x - 4} ${y + 8} q 4 -3 8 0"/>`);
+      o.push(rock(x - 20, y + 8, .8), rock(x + 19, y + 6, .75), rock(x + 2, y - 12, .6));
+      o.push(tuft(x - 22, y + 18, .95), tuft(x + 22, y + 16, .9));
+      break;
+    }
+  }
+  return o.join('\n');
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+const el = (t, a = {}) => { const n = document.createElementNS(SVGNS, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
+
+// 把字符串包成一个 <g>（便于把 flag() 的字符串塞进节点树）
+function wrap(inner) { const g = el('g'); g.innerHTML = inner; return g; }
+
+/* ── 图框与罗盘 ── */
+function frameSVG() {
+  const o = [];
+  o.push(`<rect class="frame" x="-46" y="-26" width="712" height="512" rx="4"/>`);
+  // 罗盘
+  const cx = 618, cy = 424;
+  o.push(`<circle class="compass-fill" cx="${cx}" cy="${cy}" r="25" filter="url(#soft)"/>`);
+  o.push(`<circle class="compass-fill" cx="${cx}" cy="${cy}" r="18"/>`);
+  o.push(`<path d="M ${cx} ${cy - 21} L ${cx + 6} ${cy} L ${cx} ${cy + 21} L ${cx - 6} ${cy} Z" fill="#c9c2ab"/>`);
+  o.push(`<path d="M ${cx} ${cy - 21} L ${cx + 6} ${cy} L ${cx} ${cy} Z" fill="#8a6a4a"/>`);
+  o.push(`<path d="M ${cx} ${cy + 21} L ${cx - 6} ${cy} L ${cx} ${cy} Z" fill="#8a6a4a"/>`);
+  o.push(`<text class="compass-tx" x="${cx}" y="${cy - 28}">北</text>`);
+  o.push(`<text class="compass-tx" x="${cx}" y="${cy + 36}" style="font-size:8px;fill:#7d8474">南</text>`);
+  return o.join('\n');
+}
+
+  return { terrainSVG, artFor, frameSVG, flag, crest, el, ART, EDGE_BOW, LABEL_ABOVE };
+})();
+/* ==MAPART:END== */
+
+/* ══ 乱世版图 · 装配层 ═══════════════════════════════════════════════════════
+   把插画绘制层（上面 ==MAPART== 生成段）装到 #map 容器上。
+   规则数据仍以 engine.js 为唯一来源：坐标／防御／邻接／归属全部取自服务端快照
+   （server.js snapshot() 的 sites），本层只负责把它们画成插画。
+   地形/图框是**常量**，只画一次；此后每次快照只重画疆域／驿道／据点三层。 */
+
+const MAP_SVGNS = 'http://www.w3.org/2000/svg';
+const R2 = n => Math.round(n * 100) / 100;
+
+// 疆域染：每方一个径向渐变（中心浓、边缘透明），颜色直接取 FCOLOR，不另立色表
+function mapTerrDefs() {
+  return Object.keys(FCOLOR).map(k =>
+    `<radialGradient id="mapT-${k}">` +
+    `<stop offset="0%" stop-color="${FCOLOR[k]}" stop-opacity=".29"/>` +
+    `<stop offset="72%" stop-color="${FCOLOR[k]}" stop-opacity=".09"/>` +
+    `<stop offset="100%" stop-color="${FCOLOR[k]}" stop-opacity="0"/></radialGradient>`).join('');
+}
+
+// 悬停一座城：本城高亮、邻接驿道亮起、不相邻的城变淡（看清"从哪能打到哪"）
+function mapArtFocus(M, id) {
+  const me = id ? M.sites.find(s => s.id === id) : null;
+  const nbr = new Set(me ? (me.adj || []) : []);
+  M.city.querySelectorAll('.city').forEach(g => {
+    const cid = g.getAttribute('data-id');
+    g.classList.toggle('hot', cid === id);
+    g.classList.toggle('dim', !!id && cid !== id && !nbr.has(cid));
+  });
+  M.road.querySelectorAll('[data-edge]').forEach(g => {
+    const [a, b] = g.getAttribute('data-edge').split('|');
+    g.classList.toggle('hot', !!id && (a === id || b === id));
+  });
+}
+
+function mapArtMount(container, sites) {
+  const A = LswfMapArt;
+  let M = container.__lswfMap;
+  if (!M || M.svg.parentNode !== container) {
+    container.innerHTML = '';
+    const svg = A.el('svg', { class: 'map', viewBox: '-60 -40 740 540', xmlns: MAP_SVGNS });
+    svg.innerHTML = `<defs>
+        <pattern id="mapGrid" width="46" height="46" patternUnits="userSpaceOnUse">
+          <path d="M 46 0 L 0 0 0 46" fill="none" stroke="#b4cb8e" stroke-width="1"/></pattern>
+        <radialGradient id="mapVign" cx="50%" cy="45%" r="72%">
+          <stop offset="70%" stop-color="#000" stop-opacity="0"/>
+          <stop offset="100%" stop-color="#3f4a34" stop-opacity=".22"/></radialGradient>
+        <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-color="#5a5a3a" flood-opacity=".28"/></filter>
+        ${mapTerrDefs()}
+      </defs>
+      <rect x="-60" y="-40" width="740" height="540" fill="#d3e2a6"/>
+      <rect x="-60" y="-40" width="740" height="540" fill="url(#mapGrid)" opacity=".55"/>
+      <g class="map-geo"></g>
+      <g class="map-terr" style="mix-blend-mode:multiply"></g>
+      <g class="map-road"></g>
+      <g class="map-city"></g>
+      <g class="map-frame"></g>
+      <rect x="-60" y="-40" width="740" height="540" fill="url(#mapVign)" pointer-events="none"/>`;
+    container.appendChild(svg);
+    M = container.__lswfMap = {
+      svg, sites: [],
+      geo: svg.querySelector('.map-geo'),
+      terr: svg.querySelector('.map-terr'),
+      road: svg.querySelector('.map-road'),
+      city: svg.querySelector('.map-city'),
+      frame: svg.querySelector('.map-frame'),
+    };
+    M.geo.innerHTML = A.terrainSVG(sites);   // 地形只画一次（只与坐标有关，坐标是常量）
+    M.frame.innerHTML = A.frameSVG();        // 图框与罗盘同理
+  }
+  M.sites = sites;
+  const byId = Object.fromEntries(sites.map(s => [s.id, s]));
+
+  // ① 疆域染：有主之地罩一层本方形
+  M.terr.innerHTML = sites.filter(s => s.owner)
+    .map(s => `<circle cx="${s.x}" cy="${s.y}" r="44" fill="url(#mapT-${s.owner})"/>`).join('');
+
+  // ② 驿道：邻接表无向去重后画线；个別边按 EDGE_BOW 绕行（纯美术，不动规则）
+  const seen = new Set(), pairs = [];
+  sites.forEach(s => (s.adj || []).forEach(t => {
+    const key = [s.id, t].sort().join('|');   // 无向边：键恒定按 id 字典序，便于比对与调试
+    if (seen.has(key)) return;
+    seen.add(key); pairs.push(key.split('|'));
+  }));
+  M.road.innerHTML = pairs.map(([a, b]) => {
+    const Aa = byId[a], Bb = byId[b];
+    if (!Aa || !Bb) return '';
+    let d = `M ${Aa.x} ${Aa.y} L ${Bb.x} ${Bb.y}`;
+    const bow = A.EDGE_BOW[[a, b].sort().join('|')] || 0;
+    if (bow) {
+      // 二次贝塞尔绕行：曲线中点 =（弦中点 + 控制点）/ 2，故控制点取「弦中点 + 2×偏移」
+      const mx = (Aa.x + Bb.x) / 2, my = (Aa.y + Bb.y) / 2;
+      const dx = Bb.x - Aa.x, dy = Bb.y - Aa.y, len = Math.hypot(dx, dy) || 1;
+      d = `M ${Aa.x} ${Aa.y} Q ${R2(mx + (-dy / len) * bow * 2)} ${R2(my + (dx / len) * bow * 2)} ${Bb.x} ${Bb.y}`;
+    }
+    return `<g class="road" data-edge="${a}|${b}"><path class="road-out" d="${d}"/><path class="road-in" d="${d}"/></g>`;
+  }).join('');
+
+  // ③ 据点：插画（按 id 分型）+ 归属旗 + 城防牌 + 地名（秘境加紫「秘」）+ 归属签
+  M.city.innerHTML = '';
+  sites.forEach((s, i) => {
+    const col = s.owner ? FCOLOR[s.owner] : '#8d8577';
+    const above = A.LABEL_ABOVE.has(s.id);      // 水边的城：地名右上贴，让开河面与左上角的归属旗
+    const nameY = above ? s.y - 34 : s.y + 32;
+    // 归属签固定在城**下方**：旗在上方左角，签若跟着地名上移会正好压住旗面
+    const chipY = s.y + 47;
+    const cw = s.ownName.length * 10.2 + 13;
+    const g = document.createElementNS(MAP_SVGNS, 'g');
+    g.setAttribute('class', 'city' + (s.dead ? ' dead' : ''));
+    g.setAttribute('data-id', s.id);
+    g.innerHTML = `<circle class="halo" cx="${s.x}" cy="${s.y}" r="34" stroke="${col}"/>
+      <g>${A.artFor(A.ART[s.id] || 'village', s, 1000 + i * 977)}</g>`;
+    if (s.owner) g.innerHTML += A.flag(s.x - 24, s.y - 13, col, 1.3, s.owner);
+    g.innerHTML += `<circle class="def-bg" cx="${s.x + 24}" cy="${s.y - 16}" r="10.5" stroke="${col}"
+        stroke-width="2.2" filter="url(#soft)"/>
+      <text class="def-tx" x="${s.x + 24}" y="${R2(s.y - 12.1)}">${s.defense}</text>
+      <text class="label${above ? ' label-r' : ''}" x="${above ? s.x + 24 : s.x}" y="${nameY}">${s.name}${s.secret ? '<tspan class="sec">秘</tspan>' : ''}</text>
+      <rect class="own-bg" x="${R2(s.x - cw / 2)}" y="${R2(chipY - 7)}" width="${R2(cw)}" height="14" rx="7" fill="${col}"/>
+      <text class="own-tx" x="${s.x}" y="${R2(chipY + 3)}">${s.ownName}</text>`;
+    const ttl = document.createElementNS(MAP_SVGNS, 'title');
+    ttl.textContent = s.tip;                    // 悬停提示：与原卡片同一份文案
+    g.appendChild(ttl);
+    g.addEventListener('mouseenter', () => mapArtFocus(M, s.id));
+    g.addEventListener('mouseleave', () => mapArtFocus(M, null));
+    M.city.appendChild(g);
+  });
+}
+
+function renderMap() {
+  const map = document.getElementById('map'); if (!map) return;
+  const OLABEL = { gold: '金', food: '粮', weapon: '武', prestige: '声望', spirit: '精神', pop: '人口' };
+  const sites = (state.sites || []).map(s => {
+    const dead = !!(s.owner && state.factions[s.owner] && state.factions[s.owner].alive === false);
+    const out = Object.keys(s.output || {}).map(k => `${OLABEL[k] || k}+${s.output[k]}`).join(' ');
+    const ownName = s.owner ? (FNAME[s.owner] + (dead ? '·亡' : '')) : '无主';
+    return {
+      id: s.id, name: s.name, x: s.x, y: s.y, defense: s.defense,
+      out: s.output || {}, secret: !!s.secret, adj: s.adj || [], role: s.role || '',
+      owner: s.owner || null, ownName, dead,
+      tip: `${s.name}${s.secret ? '｜秘境' : ''}｜占据：${s.owner ? FNAME[s.owner] : '无主'}` +
+           `｜防御：${s.defense}｜产出：${out}｜作用：${s.role || ''}`,
+    };
+  });
+  mapArtMount(map, sites);
+}
+
+  function renderFacPanels() {
+    const box = document.getElementById('facPanels'); box.innerHTML = '';
+    // AI 编号与选势力页共用（见 computeAiNo）；
+    //   人类那侧由服务端兜底命名（没取名 → 「玩家N号」），见 server.js 的 registerName()。
+    const aiNo = computeAiNo();
+    FKEYS5.forEach(f => {
+    const fc = state.factions[f];
+    const dead = fc.alive === false;
+    const div = document.createElement('div'); div.className = 'fac ' + f + (dead ? ' dead' : '');
+    const badges = [];
+    // 附庸标记
+    if (state.vassal && state.vassal[f]) badges.push(`<span class="bd vassal">附庸于${FNAME[state.vassal[f]]}</span>`);
+    FKEYS5.forEach(o => { if (o !== f && state.vassal && state.vassal[o] === f) badges.push(`<span class="bd lord">${FNAME[o]}称臣</span>`); });
+    if (state.curses && state.curses[f]) badges.push(`<span class="bd curse">天谴缠身 ${state.curses[f].turns}回合</span>`);
+    // 被夺舍 / 傀儡
+    const ban = state.bans && state.bans[f];
+    const pup = state.puppets && state.puppets[f];
+    if (ban && ban.by) badges.push(`<span class="bd puppet">首领被${FNAME[ban.by]}夺舍·唯余建设与外交</span>`);
+    FKEYS5.forEach(o => { if (o !== f && state.puppets && state.puppets[o] && state.puppets[o].by === f) badges.push(`<span class="bd lord">${FNAME[o]}已为傀儡</span>`); });
+    // 归属者：人类显示昵称（未取名时服务端已兜底为「玩家N号」）；AI 显示固定编号。
+    //   原先这里只有一行写死的「玩家 / AI」——同局两个以上真人时完全分不清谁是谁。
+    const holder = fc.controller === 'human' ? (fc.humanName || '玩家') : (aiNo[f] ? `AI ${aiNo[f]}号` : 'AI');
+    div.innerHTML = `<h3>${fc.name} <span class="tag">${dead ? '已出局' : holder}</span></h3>
+      <div class="res">人口 ${fc.pop} ｜ 粮 ${fc.food}<br>武 ${fc.weapon} ｜ 金 ${fc.gold}<br>声望 ${fc.prestige}${fc.spirit != null ? '<br>精神 ' + fc.spirit + '/' + fc.spiritMax : ''}${fc.silver != null ? '<br>银票 ' + fc.silver + '/' + fc.silverMax : ''}</div>
+      ${badges.length ? '<div class="badges">' + badges.join('') + '</div>' : ''}`;
+    box.appendChild(div);
+  });
+  // 永好盟约一览
+  const pactKeys = Object.keys(state.pacts || {});
+  if (pactKeys.length) {
+    const pd = document.createElement('div'); pd.className = 'pactList';
+    pd.innerHTML = '<b>永好之约</b>：' + pactKeys.map(k => { const [a, b] = k.split('|'); return `${FNAME[a]}⇄${FNAME[b]}`; }).join('　') + '<br><span class="tag">盟约在身者不得互攻；撕毁者声望暴跌、遭天下共讨</span>';
+    box.appendChild(pd);
+  }
+}
+
+// 【五方好感度矩阵】每回合随 state 实时重绘。
+//   数据源 = state.rel（对称矩阵，-100~100），由引擎 addRel/setRel 唯一写入。
+//   为避免同一对关系被拆成"谁对谁"两说，展示取**对称值**：引擎的 rel 本就对称，
+//   故矩阵天然对称；若某次改动引入不对称，此处仍以 (a→b) 自身值为准，不静默抹平。
+function relClass(v) {
+  if (v >= 60) return 'rel-ally';
+  if (v >= 20) return 'rel-warm';
+  if (v > -20) return 'rel-neutral';
+  if (v > -60) return 'rel-cold';
+  return 'rel-hate';
+}
+function relWord(v) {
+  if (v >= 60) return '盟友';
+  if (v >= 20) return '友好';
+  if (v > -20) return '中立';
+  if (v > -60) return '冷淡';
+  return '仇敌';
+}
+function renderRel() {
+  const tb = document.getElementById('relTable');
+  if (!tb) return;
+  const rel = state.rel || {};
+  const me = state.yourFaction;
+
+  // 表头：第一列留空（行头另起），其后为各势力名
+  let html = '<thead><tr><th class="rowh" style="opacity:.5;">纵↓＼横→</th>';
+  FKEYS5.forEach(b => {
+    html += `<th style="color:${FCOLOR[b]}">${FNAME[b]}${b === me ? ' ★' : ''}</th>`;
+  });
+  html += '</tr></thead><tbody>';
+
+  FKEYS5.forEach(a => {
+    html += `<tr><th class="rowh" style="color:${FCOLOR[a]}">${FNAME[a]}${a === me ? ' ★' : ''}</th>`;
+    FKEYS5.forEach(b => {
+      if (a === b) { html += '<td><span class="rel-cell rel-self" title="自身">—</span></td>'; return; }
+      const v = (rel[a] && typeof rel[a][b] === 'number') ? rel[a][b] : 0;
+      // 我的行/列加金色描边，一眼看出"我跟谁好、谁跟我好"
+      const mineCls = (a === me || b === me) ? ' me' : '';
+      html += `<td><span class="rel-cell ${relClass(v)}${mineCls}" title="${FNAME[a]} 对 ${FNAME[b]}：${v}（${relWord(v)}）">${v >= 0 ? '+' : ''}${v}<small>${relWord(v)}</small></span></td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody>';
+  tb.innerHTML = html;
+
+  // 提示行：当前执掌者最亲近/最敌视的对象，以及盟约/附庸等特殊关系
+  const tips = document.getElementById('relTips');
+  if (!tips) return;
+  if (!me) { tips.innerHTML = '<span class="rel-none">选择势力后，这里会显示你与四方的好感摘要（绿色盟友 / 红色仇敌）。</span>'; return; }
+  const row = FKEYS5.filter(b => b !== me)
+    .map(b => ({ b, v: (rel[me] && typeof rel[me][b] === 'number') ? rel[me][b] : 0 }))
+    .sort((x, y) => y.v - x.v);
+  const best = row[0], worst = row[row.length - 1];
+  const extra = [];
+  FKEYS5.forEach(o => {
+    if (o === me) return;
+    if (state.vassal && state.vassal[o] === me) extra.push(`${FNAME[o]}已向你称臣`);
+    if (state.vassal && state.vassal[me] === o) extra.push(`你已向${FNAME[o]}称臣`);
+    if (state.pacts && state.pacts[[me, o].sort().join('|')]) extra.push(`与${FNAME[o]}有永好之约`);
+    if (state.allies && state.allies[[me, o].sort().join('|')]) extra.push(`与${FNAME[o]}结盟中`);
+  });
+  tips.innerHTML = `我方（${FNAME[me]}）与四方关系：`
+    + `最亲近 <b style="color:${FCOLOR[best.b]}">${FNAME[best.b]}</b>（${best.v >= 0 ? '+' : ''}${best.v}·${relWord(best.v)}）；`
+    + `最敌视 <b style="color:${FCOLOR[worst.b]}">${FNAME[worst.b]}</b>（${worst.v >= 0 ? '+' : ''}${worst.v}·${relWord(worst.v)}）。`
+    + (extra.length ? `<br><span style="color:#8a6d3b;">${[...new Set(extra)].join('；')}</span>` : '');
+}
+
+// ── 指挥官 · 将领面板（仿《钢铁雄心 4》）──────────────────────────────────────
+// 【数据源】state.commanders / cmdUsed / commandersEnabled / commanderTraits ——
+//   全部由服务端快照下发（Godot 端同形），前端**不自己维护一份将领表**，
+//   否则引擎一改（改名/改数值）这里就成了"界面骗人"。
+// 【调遣为什么不即时生效】服务端只在「提交本回合行动」时接收动作列表（没有单动作通道），
+//   所以调遣虽免费（actCost = 0）、不占行动点，仍要排进 myActs 随回合一起提交。
+function renderCommanders() {
+  const card = document.getElementById('cmdCard');
+  const box = document.getElementById('cmdBody');
+  const note = document.getElementById('cmdNote');
+  if (!card || !box || !note) return;
+  // 引擎关闭指挥官（LSWF_NO_COMMANDER=1）时，整块（含标题）隐藏
+  if (!state || state.commandersEnabled !== true) { card.classList.add('hidden'); return; }
+  card.classList.remove('hidden');
+  box.innerHTML = '';
+  note.textContent = '';
+
+  const my = state.yourFaction;
+  const all = state.commanders || {};
+  const traits = state.commanderTraits || {};
+
+  if (!my) {
+    note.textContent = '（旁观：将帅调度尽收眼底）';
+    box.appendChild(othersLine(all, ''));
+    return;
+  }
+  const fc = state.factions[my];
+  if (fc && fc.alive === false) {
+    note.textContent = '（你已出局，将帅尽散）';
+    box.appendChild(othersLine(all, my));
+    return;
+  }
+
+  const used = (state.cmdUsed || {})[my] > 0;
+  const queued = myActs.some(a => a.type === 'appoint');
+  note.textContent = used ? '· 本回合调遣已用'
+    : queued ? '· 已排入调遣（随本回合提交生效）'
+      : '· 每回合可调遣 1 次，不耗行动点';
+
+  // 可派往的城：**只列自己名下**的城（引擎 applyActions 亦只认 s.owner === fac，
+  //   附庸之地不算 —— 与 renderActions 里 owned 的"含附庸"口径不同，勿混用）
+  const owned = state.sites.filter(s => s.owner === my).map(s => s.id);
+  const locked = used || queued;
+
+  const grid = document.createElement('div');
+  grid.className = 'cmd-grid';
+  (all[my] || []).forEach(c => grid.appendChild(cmdCardEl(c, owned, traits, locked)));
+  box.appendChild(grid);
+  box.appendChild(othersLine(all, my));
+}
+
+// 一张将领卡：名号 + 等级/经验 + 四维/计划值 + 特质 + 驻扎/伤情 + 调遣操作
+function cmdCardEl(c, owned, traits, locked) {
+  const el = document.createElement('div');
+  const dead = c.alive === false;
+  const hurt = (c.wounded || 0) > 0;
+  el.className = 'cmd' + (dead ? ' off' : '');
+
+  const rankTxt = c.rank === 'marshal' ? '元帅 · 2 城' : '统领 · 1 城';
+  const traitTxt = (c.traits || []).map(t => (traits[t] && traits[t].name) || t).join('、') || '（无）';
+  const siteTxt = (c.sites || []).map(nameOf).join('、') || '（待命）';
+
+  const h = document.createElement('h4');
+  h.innerHTML = `${c.name}<span class="ttl">${c.title || ''}</span><span class="rank">${rankTxt}</span>`;
+  el.appendChild(h);
+
+  // 【技能点手动分配】把「已排入但尚未提交」的分配也算进去 ——
+  //   否则玩家能排入超过剩余点数的分配，提交后引擎只认前几条、其余被拒（白排一场）。
+  const queuedByStat = {};
+  myActs.forEach(a => {
+    if (a.type === 'skillup' && a.commander === c.id) queuedByStat[a.stat] = (queuedByStat[a.stat] || 0) + 1;
+  });
+  const queuedTotal = Object.values(queuedByStat).reduce((s, n) => s + n, 0);
+  const sp = c.skillPoints || 0;
+  const statCap = c.statCap || 7;
+
+  const ln = document.createElement('div');
+  ln.className = 'ln';
+  // 升级所需经验是「当前等级 × CMD_EXP_STEP」，由快照的 expNeed 直接下发，前端不自己乘
+  let skillTxt = '';
+  if (sp > 0) skillTxt = ` · 未分配 ${sp} 点` + (queuedTotal ? `（已排入 ${queuedTotal}）` : '');
+  else if (c.manualSkill) skillTxt = ' · 手动分配（已点完）';
+  ln.textContent = `Lv${c.level} · 经验 ${c.exp}/${c.expNeed}` + skillTxt;
+  el.appendChild(ln);
+
+  const st = document.createElement('div');
+  st.className = 'stats';
+  [['atk', '攻'], ['def', '防'], ['plan', '计'], ['log', '后']].forEach(([k, cn]) => {
+    const cell = document.createElement('span');
+    cell.className = 'stat';
+    cell.innerHTML = `${cn} <b>${c[k]}</b>`;
+    // 「+」只在有未分配点数时出现，免得满屏灰按钮
+    if (sp > 0) {
+      const plus = document.createElement('button');
+      plus.className = 'plus';
+      plus.textContent = '+';
+      plus.title = `消耗 1 技能点：${cn} ${c[k]} → ${c[k] + 1}`;
+      plus.disabled = dead || (queuedTotal >= sp) || (c[k] + (queuedByStat[k] || 0) >= statCap);
+      plus.onclick = () => addAct({ type: 'skillup', commander: c.id, stat: k });
+      cell.appendChild(plus);
+    }
+    st.appendChild(cell);
+  });
+  if (c.planningCap > 0) {
+    const sep = document.createElement('span');
+    sep.className = 'stat sep';
+    sep.textContent = `计划 ${c.planning}/${c.planningCap}`;
+    st.appendChild(sep);
+  }
+  el.appendChild(st);
+
+  const tr = document.createElement('div');
+  tr.className = 'tr';
+  tr.textContent = '特质：' + traitTxt;
+  el.appendChild(tr);
+
+  const s = document.createElement('div');
+  if (dead) { s.className = 'st bad'; s.textContent = '已阵亡'; }
+  else if (hurt) { s.className = 'st bad'; s.textContent = `驻扎：${siteTxt}　｜　负伤休整 ${c.wounded} 回合`; }
+  else { s.className = 'st'; s.textContent = `驻扎：${siteTxt}`; }
+  el.appendChild(s);
+
+  const ops = document.createElement('div');
+  ops.className = 'ops';
+  const canAct = !dead && !hurt && !locked;
+  if (owned.length) {
+    const sel = document.createElement('select');
+    owned.forEach(id => { const o = document.createElement('option'); o.value = id; o.textContent = nameOf(id); sel.appendChild(o); });
+    ops.appendChild(sel);
+    const b = document.createElement('button');
+    b.textContent = '调遣驻防';
+    b.disabled = !canAct;
+    b.onclick = () => addAct({ type: 'appoint', commander: c.id, site: sel.value });
+    ops.appendChild(b);
+  }
+  const back = document.createElement('button');
+  back.className = 'ghost';
+  back.textContent = '召回待命';
+  back.disabled = !canAct || !(c.sites || []).length;
+  back.onclick = () => addAct({ type: 'appoint', commander: c.id, site: '' });
+  ops.appendChild(back);
+  if (!canAct && !dead && !hurt) {
+    const t = document.createElement('span');
+    t.className = 'cmd-note';
+    t.textContent = '本回合已调遣';
+    ops.appendChild(t);
+  }
+  el.appendChild(ops);
+  return el;
+}
+
+// 四方将帅一览（全公开信息）—— 知道谁驻哪座城，是攻城决策的一半
+function othersLine(all, my) {
+  const box = document.createElement('div');
+  box.className = 'cmd-others';
+  const title = document.createElement('b');
+  title.textContent = my ? '四方将帅' : '将帅一览';
+  box.appendChild(title);
+  FKEYS5.forEach(f => {
+    if (f === my) return;
+    const list = all[f] || [];
+    if (!list.length) return;
+    const sp = document.createElement('span');
+    sp.className = 'o';
+    sp.innerHTML = `　<b style="color:${FCOLOR[f]}">${FNAME[f]}</b>：` + list.map(c => {
+      const where = (c.sites || []).map(nameOf).join('、') || '待命';
+      return `${c.name} Lv${c.level}(攻${c.atk}防${c.def})·${where}` + ((c.wounded || 0) > 0 ? `·伤${c.wounded}` : '');
+    }).join('　');
+    box.appendChild(sp);
+  });
+  return box;
+}
+
+let myActs = [];
+function renderActions() {
+  if (!state.yourFaction) return;
+  const mine = state.factions[state.yourFaction];
+  const actCard = document.getElementById('actBtns').closest('.card');
+  if (mine && mine.alive === false) {          // 已出局：禁用行动区
+    document.getElementById('actBtns').innerHTML = '';
+    document.getElementById('myActs').innerHTML = '';
+    document.getElementById('submitBtn').disabled = true;
+    document.getElementById('clearBtn').disabled = true;
+    document.getElementById('apLeft').textContent = '—';
+    document.getElementById('submitHint').innerHTML = '<span style="color:#c0392b;font-weight:bold;">你的势力已出局，仅可旁观</span>';
+    if (actCard) actCard.classList.add('dead-card');
+    return;
+  }
+  const ap = apOf(state.yourFaction);
+  // 【成本口径必须唯一】原先此处**内联**了一份"2 点动作清单"，与 actCost() 是两份定义 ——
+  //   只要新增一个动作类型（如这次的 appoint）两处就会漂移：这里会把免费的「调遣」算成 1 点，
+  //   玩家明明没花行动点，界面却显示"已用 3 / 3"。现统一走 actCost()。
+  let used = 0; myActs.forEach(a => used += actCost(a));
+  document.getElementById('apLeft').textContent = ap - used;
+  const myBan = state.bans && state.bans[state.yourFaction];
+
+  const box = document.getElementById('actBtns'); box.innerHTML = '';
+  // 【相邻口径必须与引擎一致】引擎的 adjOk() 用 ownedSites(g, fac)（includeVassal 默认 true），
+  //   即「附庸之地」同样算作自己的疆域、可从附庸边上扩张。前端原先只统计 s.owner === yourFaction，
+  //   于是"明明挨着自己的附庸、引擎允许扩张，界面上却没有这个选项" —— 即本期修复的核心 bug。
+  //   同时附庸之地自身也不该再作为"可扩张目标"（它已属本方阵营）。
+  const ownSet = new Set([state.yourFaction]);
+  FKEYS5.forEach(v => { if (state.vassal && state.vassal[v] === state.yourFaction) ownSet.add(v); });
+  const owned = state.sites.filter(s => ownSet.has(s.owner)).map(s => s.id);
+  // 【流亡之师】已无立锥之地者不受"须与己地相邻"之限，可直取天下任一城
+  //   —— 与引擎 engine.js 的 adjOk()、AI 的 isExile 口径一致（本地与同学版能力取并集）。
+  const isExile = owned.length === 0;
+  const adjIds = new Set(); state.sites.forEach(s => { if (owned.includes(s.id)) s.adj.forEach(a => adjIds.add(a)); });
+  // 可扩张目标：相邻（或流亡）且不属本方阵营（含附庸）
+  const expOpts = state.sites.filter(s => (isExile || adjIds.has(s.id)) && !ownSet.has(s.owner));
+  const isEsper = state.yourFaction === 'esper';
+  const isMerchant = state.yourFaction === 'merchant';
+  const isRoyal = state.yourFaction === 'royalist';
+  const isCivil = state.yourFaction === 'civilian';
+  const isBandit = state.yourFaction === 'bandit';
+
+  function sel(id, opts) { const s = document.createElement('select'); s.id = id; opts.forEach(o => { const op = document.createElement('option'); op.value = o.v; op.textContent = o.t; s.appendChild(op); }); s.style.marginRight = '4px'; return s; }
+  // 被夺舍：仅"建设(build)"与"外交(diplo)"可用，其余按钮置灰禁用
+  const allowOnly = (myBan && Array.isArray(myBan.allowed)) ? myBan.allowed : null;
+  // 行动按钮布局：每个动作 = 一个「小框」[按钮][选项…]。
+  //   按钮恒在左、其下拉选项恒在右，同框包裹 —— 玩家一眼看出选项属于哪个按钮。
+  //   （本地并入同学版 v1.0.1 的 act-box 能力；原先 select 先 append、按钮后 append，
+  //     选项反倒在按钮左边、彼此平铺无分组，极易误读。）
+  const grp = (type, label, onPick, selList) => {
+    const wrap = document.createElement('span'); wrap.className = 'act-box';
+    const b = document.createElement('button'); b.textContent = label;
+    // 【取值时机修复 · 核心 bug】原先直接写 b.onclick = onPick，而 onPick 里读的是 ss.value ——
+    //   这个闭包在 renderActions() 首轮就把「当时的 select 元素」捕获死了。此后每次
+    //   renderActions() 都会 box.innerHTML='' 清空重建成全新元素，而捕获的旧 ss 已脱离 DOM、
+    //   .value 永远停在初始项（第一个选项）。于是玩家在下拉里改选第二三项时，落到行动里
+    //   的却始终是「第一个」—— 正是"选了之后没响应、只能打第一个"的成因。
+    //   修法：onclick 触发时，从**当前仍在 DOM 里**的那个 select 现场取值，不再吃闭包里的旧值。
+    b.onclick = () => {
+      const vals = (selList || []).map(s => ({ id: s.id, v: s.value }));
+      const cur = {};
+      vals.forEach(({ id, v }) => { if (id) { const el = document.getElementById(id); cur[id] = el ? el.value : v; } });
+      onPick(cur);
+    };
+    wrap.appendChild(b);
+    (selList || []).forEach(s => wrap.appendChild(s));
+    if (allowOnly && !allowOnly.includes(type)) { b.disabled = true; b.style.opacity = .38; b.style.cursor = 'not-allowed'; }
+    box.appendChild(wrap);
+    return b;
+  };
+
+  // 流亡提示：让玩家明白为何可攻目标突然扩至全图
+  if (isExile) {
+    const tip = document.createElement('div'); tip.className = 'act-exile-tip';
+    tip.innerHTML = '⚑ 你已尽失疆土，流亡之师无处不可往 —— 本回合可直取<b>天下任一城</b>（不受接壤限制；仍受盟约与新附未稳约束）';
+    box.appendChild(tip);
+  }
+
+  grp('produce', '征粮', () => addAct({ type: 'produce' }));
+  grp('recruit', '募兵', () => addAct({ type: 'recruit' }));
+  grp('train', '练兵', () => addAct({ type: 'train' }));
+  if (owned.length) { const ss = sel('defSite', owned.map(id => ({ v: id, t: nameOf(id) }))); grp('defend', '巡防(本回合防+25)', (val) => addAct({ type: 'defend', site: val.defSite }), [ss]); }
+  if (owned.length) { const ss = sel('ownSite', owned.map(id => ({ v: id, t: nameOf(id) }))); grp('build', '建设', (val) => addAct({ type: 'build', site: val.ownSite }), [ss]); }
+  if (expOpts.length) { const ss = sel('expSite', expOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` }))); grp('expand', '扩张', (val) => addAct({ type: 'expand', site: val.expSite }), [ss]); }
+  if (isCivil && expOpts.length) {
+    const ss = sel('settleSite', expOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` })));
+    grp('settle', '安民(人口-70粮-35招抚)', (val) => addAct({ type: 'settle', site: val.settleSite }), [ss]);
+  }
+  if (isBandit && expOpts.length) {
+    const ss = sel('raidSite', expOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` })));
+    grp('raid', '劫掠(武-15声望-5掳金)', (val) => addAct({ type: 'raid', site: val.raidSite }), [ss]);
+  }
+  if (isEsper) {
+    const sp = sel('spell', [{ v: 'thunder', t: '落雷(+30进攻,耗精4)' }, { v: 'terror', t: '慑魂(防御-20,耗精5)' }]);
+    const ts = sel('castSite', state.sites.map(s => ({ v: s.id, t: nameOf(s.id) })));
+    grp('cast', '施术', (val) => addAct({ type: 'cast', spell: val.spell, site: val.castSite }), [sp, ts]);
+  }
+  if (isMerchant) {
+    grp('hire', '雇佣兵(金-50→武+50)', () => addAct({ type: 'hire' }));
+    // 【收买·改】原先 bribeOpts 只取 expOpts.filter(s => !s.owner)，即"仅有主地旁边那几块无主地"。
+    //   而引擎(engine.js:257-269)其实允许收买【任何相邻、防御≤190 的地】——包括有主之地。
+    //   中后期无主地早被瓜分完 → bribeOpts 为空 → 收买按钮根本不出现，玩家体感"银票后期用不了"。
+    //   现与引擎口径对齐：候选 = 己方相邻（流亡则全图）且非己方所有，且【基础防御≤200、总防≤340】
+    //   （不再用 190 这个被 +140 本据红利击穿、实际永不成立的阈值）。
+    const bribeOpts = state.sites.filter(s => {
+      if (ownSet.has(s.owner)) return false;                       // 已是自己的地
+      if (!isExile && !adjIds.has(s.id)) return false;             // 不相邻
+      if ((s.baseDef || 0) > 200 || (s.defense || 0) > 340) return false;  // 城防过高
+      if (s.owner && state.pacts && state.pacts[[state.yourFaction, s.owner].sort().join('|')]) return false;  // 永好之约
+      if (s.owner && s.inst === state.round) return false;         // 新附未稳
+      return true;
+    });
+    if (bribeOpts.length) {
+      const ss = sel('bribeSite', bribeOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` })));
+      grp('bribe', '收买(银票2金10夺相邻低防地)', (val) => addAct({ type: 'bribe', site: val.bribeSite }), [ss]);
+    }
+  }
+  if (isRoyal) {
+    const decOpts = expOpts.filter(s => s.owner === null);
+    if (decOpts.length) { const ss = sel('decSite', decOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}无主)` }))); grp('decree', '诏令(金35占无主低防城,至多3次)', (val) => addAct({ type: 'decree', site: val.decSite }), [ss]); }
+  }
+  // 外交：[命令][对象][外交] 同框
+  const cmd = sel('cmd', [
+    { v: 'befriend', t: '示好(+15)' }, { v: 'propose', t: '提议结盟' }, { v: 'sow', t: '离间' },
+    { v: 'menace', t: '威慑(-10)' }, { v: 'break', t: '破盟宣战' }, { v: 'vassalize', t: '令称臣' }, { v: 'submit', t: '称臣' }, { v: 'trade', t: '贸易(金20换粮20)' }
+  ]);
+  const tg = sel('dipTarget', FKEYS5.filter(f => f !== state.yourFaction).map(f => ({ v: f, t: FNAME[f] })));
+  grp('diplo', '外交', (val) => { const a = { type: 'diplo', cmd: val.cmd, target: val.dipTarget }; if (a.cmd === 'trade') { a.give = { gold: 20 }; a.get = { food: 20 }; } addAct(a); }, [cmd, tg]);
+  // 被夺舍横幅
+  const banTip = document.getElementById('banTip');
+  if (banTip) { if (myBan && myBan.by) { banTip.style.display = 'block'; banTip.innerHTML = `⚑ 你的首领已被<b>${FNAME[myBan.by]}</b>夺舍操控，神魂易主——此局你<b>唯能【建设】与【外交】</b>，余者皆不得自主。`; } else banTip.style.display = 'none'; }
+
+  const ma = document.getElementById('myActs'); ma.innerHTML = '';
+  myActs.forEach((a, i) => { const sp = document.createElement('span'); sp.textContent = actLabel(a) + ' ✕'; sp.onclick = () => { myActs.splice(i, 1); renderActions(); renderCommanders(); }; ma.appendChild(sp); });
+
+  const sub = document.getElementById('submitBtn');
+  const submitted = state.factions[state.yourFaction].submitted;
+  const over = used > ap;                       // 行动点超限
+  const canSubmit = !submitted && !pendingSubmit && !over && myActs.length > 0 && state.status === 'PLAYING';
+  sub.disabled = !canSubmit;
+  const hint = document.getElementById('submitHint');
+  if (pendingSubmit) { /* 提交在途，保持"提交中…"提示，勿被覆盖 */ }
+  else if (submitted) hint.textContent = '已提交，等待其他玩家…';
+  else if (state.status !== 'PLAYING') hint.textContent = '';
+  else if (over) hint.innerHTML = `<span style="color:#c0392b;font-weight:bold;">行动点超限！已用 ${used} / 上限 ${ap}，请移除部分行动</span>`;
+  else if (myActs.length === 0) hint.textContent = `请先添加行动（上限${ap}点）`;
+  else hint.innerHTML = `<span style="color:#2e8b57;">已用 ${used} / ${ap} 点，可提交</span>`;
+}
+
+function renderWish() {
+  const box = document.getElementById('wishCard'); box.innerHTML = '';
+  if (state.status !== 'PLAYING') { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const myF = state.yourFaction;
+  const myFc = myF ? state.factions[myF] : null;
+  if (!myFc || myFc.controller !== 'human') { box.classList.add('hidden'); return; }
+  if (myFc.pop <= 0) { box.classList.add('hidden'); return; }
+  if (myFc.wishUsed) { box.innerHTML = '<h2 style="margin-top:0">⚡ 许愿</h2><p class="tag">本次许愿机会已用完 —— 完成「天命」可再得一次。</p>'; return; }
+
+  // 剩余次数：服务端早已下发 wishQuota（server.js 的 snapshot），原先网页版压根没用 ——
+  //   玩家因此只看到"每人仅一次"，不知道完成天命还能再许。
+  const quota = (myFc.wishQuota == null ? 1 : myFc.wishQuota);
+  box.innerHTML = `<h2 style="margin-top:0">⚡ 许愿（天道公断 · 剩余 ${quota} 次 · 完成天命可再得）</h2>`;
+  const tip = document.createElement('p'); tip.className = 'rules';
+  tip.innerHTML = '许下你心中的愿望（<b>50字以内</b>，可天马行空）。<b>天道（GM）会认真读懂你的愿望本意，给贴合语义的结果</b>——<br>可缔结盟约、诅咒仇敌、令其称臣、离间反目、威慑诸方，也可求粮秣、财货、兵威、声望、修为、城防、疆土……<br>还能许<b>换算之愿</b>：如「每10人口加5武」，按你当下人口即时折算兑现。<br>唯有妄图一举定乾坤、过于狂悖（如“我直接统一天下”），才会被天道所弃：势力并入当世最强。<br>天心不悦（满意度低）时，妄自尊大之言亦将招致「天罚」：满意度归零、声望 -10、本局许愿权作废（但可继续对局）。<br><span style="color:#8a6d3b;">例：「我和土匪永以为好，世代不相犯」→ 结永久盟约、关系满百，双方不得开战，撕约者遭天下共讨。</span>';
+  box.appendChild(tip);
+
+  // 🔴 这里**不能用 maxLength**（2026-10-07 修）。它是硬截断，且按 UTF-16 code unit 计：
+  //   ① 拼音输入法**组合期间**浏览器会把拼音串算进 maxLength —— 快到上限时新打的字直接上不了屏，
+  //      而计数器只算已上屏文本、仍显示"还有余量" ⇒ 玩家看到的正是"最后几个字说不出来"；
+  //   ② 与下面按【码点】的计数/校验口径不一致，遇 emoji、生僻字会提前卡住。
+  //   改成**软限制**：实时显示已用字数，超长标红并拦住提交 —— 绝不吞字。
+  const WISH_LIMIT = 50;
+  const txt = document.createElement('textarea');
+  txt.id = 'wishText'; txt.rows = 2; txt.cols = 40;
+  txt.placeholder = '例如：愿风调雨顺，五谷丰登（50字以内）';
+  txt.style.display = 'block'; txt.style.margin = '6px 0';
+  box.appendChild(txt);
+
+  const counter = document.createElement('span'); counter.className = 'tag';
+  const go = document.createElement('button'); go.textContent = '向天道许愿'; go.style.marginTop = '4px';
+  const refresh = () => {
+    const n = [...txt.value].length;            // 按码点计，与提交校验同一口径
+    const over = n > WISH_LIMIT;
+    counter.textContent = n + ' / ' + WISH_LIMIT + (over ? '（超出，请删减后再许）' : '');
+    counter.style.color = over ? '#a02f22' : '';   // 语义红（与 Godot 的 Kit.DANGER 同色），避开土匪色 #c0392b
+    go.disabled = over;
+    go.style.opacity = over ? '.5' : '';
+    go.style.cursor = over ? 'not-allowed' : '';
+  };
+  txt.oninput = refresh;
+  box.appendChild(counter);
+
+  go.onclick = () => {
+    const v = txt.value.trim();
+    if (!v) return alert('请写下你的愿望');
+    if ([...v].length > WISH_LIMIT) return alert('愿望超过 ' + WISH_LIMIT + ' 字了，请删减后再许');
+    sendMsg({ t: 'wish', text: v });
+  };
+  box.appendChild(go);
+  refresh();
+}
+
+// 行动点一律从服务端下发的 snapshot 读取（engine 的 ACTION/FACTIONS 是唯一权威）。
+//   原先此处硬编码「异能者 2 点、其余 3 点」，与引擎（统一 3 点）和 server 校验不一致 ——
+//   结果是异能者玩家在浏览器版被凭空扣掉一个行动点，且提交后与服务端校验口径相反。
+function apOf(f) {
+  const fc = (state.factions || {})[f];
+  return (fc && fc.ap != null) ? fc.ap : 3;
+}
+function nameOf(id) { return (state.sites.find(s => s.id === id) || {}).name || id; }
+function actLabel(a) {
+  if (a.type === 'produce') return '征粮';
+  if (a.type === 'recruit') return '募兵';
+  if (a.type === 'train') return '练兵';
+  if (a.type === 'hire') return '雇佣兵';
+  if (a.type === 'defend') return '巡防' + nameOf(a.site);
+  if (a.type === 'build') return '建设' + nameOf(a.site);
+  if (a.type === 'expand') return '扩张' + nameOf(a.site);
+  if (a.type === 'bribe') return '收买' + nameOf(a.site);
+  if (a.type === 'decree') return '诏令' + nameOf(a.site);
+  if (a.type === 'cast') return '施术[' + (a.spell === 'thunder' ? '落雷' : '慑魂') + ']' + nameOf(a.site);
+  // 【调遣】显示「调遣<将领>→<城池>」；site 为空串 = 召回待命（引擎侧同义，见 applyActions）
+  if (a.type === 'appoint') {
+    const c = ((state.commanders || {})[state.yourFaction] || []).find(x => x.id === a.commander) || {};
+    return '调遣' + (c.name || a.commander) + '→' + (a.site ? nameOf(a.site) : '回都待命');
+  }
+  // 【技能点】显示「点拨<将领>·攻/防/计/后」
+  if (a.type === 'skillup') {
+    const c = ((state.commanders || {})[state.yourFaction] || []).find(x => x.id === a.commander) || {};
+    const cn = { atk: '攻', def: '防', plan: '计', log: '后' }[a.stat] || a.stat;
+    return '点拨' + (c.name || a.commander) + '·' + cn;
+  }
+  if (a.type === 'diplo') { const cm = { befriend: '示好', propose: '提议结盟', sow: '离间', menace: '威慑', break: '破盟宣战', vassalize: '令称臣', submit: '称臣', trade: '贸易' }; return '外交·' + (cm[a.cmd] || a.cmd) + (a.target ? FNAME[a.target] : ''); }
+  return a.type;
+}
+function mkBtn(parent, txt, fn) { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; parent.appendChild(b); }
+// 【调遣 appoint / 技能点 skillup】指挥官系统的两个 **0 耗费**动作（不占行动点）——
+//   appoint 每方每回合限 1 次；skillup 不限次，只受"未分配点数"约束。
+//   与 engine.js 的 ACTION_COST / Godot 端 game_model.cost() 一致。
+function actCost(a) {
+  if (a.type === 'appoint' || a.type === 'skillup') return 0;
+  return (['expand', 'cast', 'bribe', 'settle', 'raid', 'decree'].includes(a.type)) ? 2 : 1;
+}
+function usedPoints() { return myActs.reduce((s, a) => s + actCost(a), 0); }
+function addAct(a) {
+  if (!state.yourFaction) return;
+  const ap = apOf(state.yourFaction);
+  if (usedPoints() + actCost(a) > ap) { alert(`行动点不够：本回合上限 ${ap} 点，已用 ${usedPoints()} 点，该行动需 ${actCost(a)} 点。`); return; }
+  myActs.push(a);
+  renderActions();
+  renderCommanders();   // 两者共用 myActs：只刷行动台的话，将领面板上的"本回合已调遣"会慢一拍
+}
+
+document.getElementById('submitBtn').onclick = () => {
+  if (!state || !state.yourFaction) return alert('你尚未选择势力');
+  if (state.factions[state.yourFaction].submitted) return alert('本回合已提交');
+  if (!myActs.length) return alert('请先添加行动');
+  if (!ws || ws.readyState !== 1) { alert('与服务器连接已断开，正在重连…请稍候再提交'); return; }
+  const ap = apOf(state.yourFaction);
+  if (usedPoints() > ap) return alert(`行动点超限：上限 ${ap} 点，当前已用 ${usedPoints()} 点，请移除部分行动`);
+  // 关键：发送的是快照副本，不能直接传 myActs —— sendMsg 会在未就绪时把它放进 outbox，
+  //   若随后清空 myActs（引用），outbox 里排队的那份也会被清空，重连补发时发出去的是空行动。
+  const payload = myActs.slice();
+  sendMsg({ t: 'action', actions: payload });
+  pendingSubmit = true;
+  document.getElementById('submitBtn').disabled = true;
+  document.getElementById('submitHint').innerHTML = '<span style="color:#8a6d3b;">提交中…等待服务器确认</span>';
+  // 超时兜底：服务端若未在 6s 内确认，解除锁定并提示，避免"点了没反应"的假死
+  setTimeout(() => {
+    if (pendingSubmit) {
+      pendingSubmit = false;
+      renderActions();
+      document.getElementById('submitHint').innerHTML = '<span style="color:#c0392b;">提交未获确认，请重试（若仍失败请刷新页面）</span>';
+    }
+  }, 6000);
+};
+document.getElementById('clearBtn').onclick = () => { myActs = []; renderActions(); renderCommanders(); };
+
+  function renderLog() {
+    const el = document.getElementById('log'); el.innerHTML = '';
+    (state.log || []).forEach(l => { const d = document.createElement('div'); d.textContent = l; el.appendChild(d); });
+    el.scrollTop = el.scrollHeight;
+  }
+
+  // ── 天道天命 ──────────────────────────────────────────────────────────────
+  // 常驻显示本方当前的天命任务与剩余回合。
+  //   原先天命只在战报里推一行，滚几回合就被刷走 —— 玩家既不知道这局该干什么，
+  //   也解释不了"为什么我不能许愿了"。
+  // ⚠️ 文本口径必须与 engine.js 的 mandateText() 及 Godot 端的 view_mandate.gd 一致，
+  //    三处任一改动都要同步另外两处，否则就成了"界面骗人"。
+  const MANDATE_RES_NAME = { pop: '人口', food: '粮', weapon: '武', gold: '金', prestige: '声望', spiritMax: '精神上限' };
+  function mandateText(round, m) {
+    const left = Math.max(1, (m.deadline || 0) - round);
+    switch (m.kind) {
+      case 'seize': return `${left} 回合内再取 ${m.need} 处据点`;
+      case 'hold': return `${left} 回合内不失一处疆土`;
+      case 'resource': return `使${MANDATE_RES_NAME[m.key] || m.key}达到 ${m.need}`;
+      case 'secret': return `占据 ${m.need} 处秘境灵脉`;
+    }
+    return '循天道而行';
+  }
+
+  function renderMandate() {
+    const el = document.getElementById('mandateBody');
+    if (!el) return;
+    if (!myFaction) { el.textContent = '择一方势力后，天心自会垂示。'; return; }
+    const m = (state.mandates || {})[myFaction];
+    if (!m) { el.textContent = '天心未定 · 静候下一次垂示。'; return; }
+    const left = Math.max(1, (m.deadline || 0) - (state.round || 0));
+    el.innerHTML = `<b style="color:${FCOLOR[myFaction] || '#2c2a26'};font-size:15px;">${mandateText(state.round || 0, m)}</b>`
+      + `<br><span class="tag">还剩 ${left} 回合 · 践约可再许愿一次，逾期声望 −5</span>`;
+  }
+
+  // ── 战报放大弹层 ──────────────────────────────────────────────────────────
+  // 顺序与右栏 #log 完全一致（正序）—— 弹层只是"放大"，不改变阅读习惯。
+  function renderLogModal() {
+    const modal = document.getElementById('logModal');
+    if (!modal || modal.classList.contains('hidden')) return;
+    const el = document.getElementById('logModalBody');
+    el.innerHTML = '';
+    const lines = (state && state.log) || [];
+    if (!lines.length) { el.textContent = '暂无战报。'; return; }
+    lines.forEach(l => { const d = document.createElement('div'); d.textContent = l; el.appendChild(d); });
+  }
+  document.getElementById('logZoomBtn').onclick = () => {
+    document.getElementById('logModal').classList.remove('hidden');
+    renderLogModal();
+  };
+  document.getElementById('logModalClose').onclick = () => document.getElementById('logModal').classList.add('hidden');
+  // 点遮罩空白处也关（点卡片内部不关）
+  document.getElementById('logModal').onclick = e => {
+    if (e.target.id === 'logModal') e.target.classList.add('hidden');
+  };
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.getElementById('logModal').classList.add('hidden');
+  });
+
+loadSession();   // 恢复上次所在房间（刷新/重连后自动回到房主身份）
+connect();
+</script>
+</body>
+</html>

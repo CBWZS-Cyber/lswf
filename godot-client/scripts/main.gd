@@ -15,8 +15,11 @@ const WishView := preload("res://scripts/ui/view_wish.gd")
 const WishGuard := preload("res://scripts/ui/wish_guard.gd")
 const WishScript := preload("res://scripts/rules/wish.gd")
 const LogView := preload("res://scripts/ui/view_log.gd")
+const ReportView := preload("res://scripts/ui/view_report.gd")
 const MandateView := preload("res://scripts/ui/view_mandate.gd")
 const LogModal := preload("res://scripts/ui/log_modal.gd")
+const CmdView := preload("res://scripts/ui/view_commanders.gd")
+const CmdModal := preload("res://scripts/ui/cmd_modal.gd")
 const RelView := preload("res://scripts/ui/view_rel.gd")
 const LobbyView := preload("res://scripts/ui/view_lobby.gd")
 const PickView := preload("res://scripts/ui/view_pick.gd")
@@ -137,6 +140,8 @@ func _build_ui() -> void:
 	add_child(WishGuard.build(ui, {"cancel": _cancel_abusive_wish, "confirm": _confirm_abusive_wish}))
 	# 战报放大弹层（右栏「放大」按钮打开）
 	add_child(LogModal.build(ui, {"close": _close_log_modal}))
+	# 将领立绘放大弹层（点将领卡上的头像打开）
+	add_child(CmdModal.build(ui, {"close": _close_cmd_pic}))
 
 
 ## 顶栏 / 联机大厅 / 选势力 —— 实现见 ui/builder_shell.gd
@@ -161,6 +166,8 @@ func _build_game() -> Control:
 		"again": _do_again,
 		# 战报「放大」：铺成全屏弹层（右栏 340px 看不全长句）
 		"log_zoom": _open_log_modal,
+		# 将领立绘：点将领卡上的头像开大图（卡片上只有 96×128，看不清立绘）
+		"open_pic": _open_cmd_pic,
 	})
 
 
@@ -238,6 +245,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 战报放大弹层：ESC 只该关它，不该顺手把设置也开了
 	if LogModal.is_open(ui):
 		_close_log_modal()
+		return
+	# 将领立绘弹层：同上
+	if CmdModal.is_open(ui):
+		_close_cmd_pic()
 		return
 	# 模式选择弹层：ESC 只该关它，不该顺手把设置也开了
 	if ui.has("mode_layer") and ui.mode_layer.visible:
@@ -479,10 +490,14 @@ func render() -> void:
 	render_actions()
 	render_wish()
 	render_log()
+	# 回合战报条（地图下方）：引擎提炼的摘要，与右栏全量日志互补
+	render_report()
 	# 天道天命：钉在信息栏顶部（数据早就随快照下发，原先 UI 完全没显示）
 	MandateView.render(ui, state)
 	# 五方好感度矩阵：网页版一直有，Godot 端此前只在规则层用 rel、没画出来
 	RelView.render(ui, state)
+	# 麾下将领（指挥官系统）：立绘 + 等级/四维/特质/驻扎 + 调遣与技能点分配（均为 0 耗动作）
+	render_commanders()
 	# 战报弹层开着时同步刷新 —— 否则它会停在打开那一刻的内容
 	if LogModal.is_open(ui):
 		LogModal.refresh(ui, state)
@@ -505,13 +520,20 @@ func _render_pick() -> void:
 	PickView.render(ui, state,
 		func(f: String) -> void: net.pick_faction(f),
 		func(f: String) -> void: net.unpick_faction(f),
-		func() -> void: _on_start_pressed())
+		func() -> void: _on_start_pressed(),
+		func(lv: String) -> void: _on_ai_level(lv))
 	var my: String = Kit.to_str(state.get("yourFaction"))
 	var hint: String = "点卡片选择 · 其余四方由 AI 托管" if my == "" \
 		else "已选：%s · 点其它卡片可切换" % Kit.to_str(FNAME.get(my, my))
 	if not Session.is_offline() and _human_count() <= 1:
 		hint += "　｜　房内仅你一人 —— 开始时可选「联网模式（智能许愿）」或「离线模式」"
 	ui.pick_hint.text = hint
+
+
+## 房主点「对手强度」三档。服务端会校验权限与开局状态
+##   （非房主 / 已开局都回 error 文本，走 server_error 信号显示），成功后广播新快照。
+func _on_ai_level(level: String) -> void:
+	net.set_ai_level(level)
 
 
 ## 点「开始游戏」。
@@ -641,12 +663,14 @@ func _add_act(a: Dictionary) -> void:
 		return
 	my_acts.append(a)
 	render_actions()
+	render_commanders()      # 将领面板与行动台共用 my_acts：只刷一边会让"本回合已调遣"慢一拍
 
 
 func _remove_act(idx: int) -> void:
 	if idx >= 0 and idx < my_acts.size():
 		my_acts.remove_at(idx)
 	render_actions()
+	render_commanders()
 
 
 func _do_submit() -> void:
@@ -729,6 +753,22 @@ func render_log() -> void:
 	LogView.render(ui, state)
 
 
+## 回合战报条渲染 —— 实现见 ui/view_report.gd
+##   数据是引擎 buildReport 的产物（快照 `report` 字段），不是本地从 log 里猜的。
+##   缺字段 / 空数组时 view_report 会把整条隐藏，所以旧服务端与离线模式都不会出空框。
+func render_report() -> void:
+	ReportView.render(ui, state)
+
+
+## 麾下将领渲染 —— 实现见 ui/view_commanders.gd
+func render_commanders() -> void:
+	CmdView.render(ui, state, my_acts, {
+		"add": func(a: Dictionary) -> void: _add_act(a),
+		"remove": func(i: int) -> void: _remove_act(i),
+		"open_pic": _open_cmd_pic,
+	})
+
+
 ## 战报「放大」：铺成整屏弹层（右栏 340px 看不全长句，如天命垂示与多因素结算）
 func _open_log_modal() -> void:
 	LogModal.open(ui, state)
@@ -736,3 +776,12 @@ func _open_log_modal() -> void:
 
 func _close_log_modal() -> void:
 	LogModal.close(ui)
+
+
+## 将领立绘放大（点将领卡上的头像）—— 相机位只有 96×128，看不清写实厚涂的立绘
+func _open_cmd_pic(cmd_id: String) -> void:
+	CmdModal.open(ui, state, cmd_id)
+
+
+func _close_cmd_pic() -> void:
+	CmdModal.close(ui)

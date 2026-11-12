@@ -10,6 +10,10 @@
  *   node tools/release.js --desktop          # 追加：导出桌面版 exe → 打包 zip → 传 OSS → 生成 version.json
  *   node tools/release.js --desktop --skip-export   # 复用已导出的 exe，只做打包+上传+清单
  *   node tools/release.js --desktop --keep-old      # 保留 OSS 上的历史版本包（默认只留最新版）
+ *   node tools/release.js --skip-gate        # 跳过发版守卫（慎用；先看 gate 输出再决定）
+ *
+ * 发版前会自动跑 tools/gate.js（资源可达性/孤儿资源/功能标识/版本一致性），
+ *   任一项阻断即中止。单独跑：npm run gate
  *
  * 需要环境变量（仅 --desktop 用到）：~/.aliyun-oss.txt 里的 OSS 凭证。
  * 桌面版流程会调 Godot 与 Python（可用 --godot-exe / --python 指定路径）。
@@ -30,6 +34,21 @@ const flag = k => argv.includes(k);
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const VER = String(pkg.version || '').trim();
 if (!/^\d+\.\d+\.\d+$/.test(VER)) { console.error(`✗ package.json 的 version 非法：${VER}`); process.exit(1); }
+
+/* 发版守卫（tools/gate.js）：静态资源可达性 / 孤儿资源 / 功能标识 / 版本一致性。
+ *   只读静态分析、秒级完成，不联网不写盘。
+ *   🔴 为什么必须有：2026-11-12 那次重写把 public/generals/ 整个目录弄丢了，
+ *     线上 20 张将领立绘 404，而发版流程一路绿灯 —— 版本号合法 ≠ 功能还在。
+ *   确实需要放行时用 --skip-gate，但放行前先看一遍 gate 的输出。 */
+if (!flag('--skip-gate')) {
+  console.log('▸ 发版守卫（tools/gate.js）…');
+  try {
+    execFileSync(process.execPath, [path.join(__dirname, 'gate.js')], { stdio: 'inherit' });
+  } catch (_) {
+    console.error('\n✗ 守卫未通过，发版中止。修完再发；确需跳过加 --skip-gate。');
+    process.exit(1);
+  }
+}
 
 /** ⚠️ 一律用**本地日期**，不要 `toISOString()`（那是 UTC）——
  *  北京时间凌晨发版会被写成前一天（2026-10-07 00:0x 实测：UTC 仍停在 10-06，

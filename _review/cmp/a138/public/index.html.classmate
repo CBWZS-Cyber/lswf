@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乱世五方 · 联机对局</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; background: #f3f1ea; color: #2c2a26; }
+  header { background: #3a342b; color: #f3ead6; padding: 10px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .code { background: #5c5240; padding: 3px 8px; border-radius: 4px; font-size: 13px; }
+  header input { padding: 4px 8px; border-radius: 4px; border: none; }
+  .wrap { max-width: 1120px; margin: 14px auto; padding: 0 14px; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 14px; }
+  button { cursor: pointer; border: none; border-radius: 6px; padding: 8px 14px; font-size: 14px; background: #6b5d3e; color: #fff; }
+  button:hover { background: #564a30; }
+  button:disabled { background: #b9b2a3; cursor: not-allowed; }
+  .sec { margin-bottom: 10px; }
+  input, select { padding: 6px 8px; border: 1px solid #c9c2b2; border-radius: 6px; font-size: 14px; }
+  .hidden { display: none; }
+  .map-wrap { overflow-x: auto; }
+  #map { position: relative; width: 620px; max-width: 100%; min-width: 540px; height: 460px; background: #e9e4d6; border-radius: 10px; margin: 0 auto; background-image: radial-gradient(#d8d2c2 1px, transparent 1px); background-size: 22px 22px; }
+  .site { position: absolute; transform: translate(-50%,-50%); width: 88px; padding: 4px 3px; border-radius: 8px; text-align: center; font-size: 10px; border: 2px solid #999; background: #fff; line-height: 1.3; box-shadow: 0 1px 4px rgba(0,0,0,.12); cursor: default; }
+  .site .nm { font-weight: bold; font-size: 11px; white-space: nowrap; }
+  .site .sec-tag { color: #8e44ad; font-weight: bold; margin-left: 2px; }
+  .site small { display: block; color: #555; white-space: nowrap; }
+  .site .role { display: block; color: #8a6d3b; font-size: 10px; margin-top: 2px; }
+  .o-civilian { border-color: #2e8b57; }
+  .o-bandit { border-color: #c0392b; }
+  .o-esper { border-color: #8e44ad; }
+  .o-merchant { border-color: #ba7517; }
+  .o-royalist { border-color: #4a6fb0; }
+  .o-null { border-color: #999; background: #f7f4ec; }
+  .fac-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .fac { border-radius: 8px; padding: 10px; border: 2px solid #ddd; }
+  .fac.civilian { border-color: #2e8b57; }
+  .fac.bandit { border-color: #c0392b; }
+  .fac.esper { border-color: #8e44ad; }
+  .fac.merchant { border-color: #ba7517; }
+  .fac.royalist { border-color: #4a6fb0; }
+  .fac h3 { margin: 0 0 6px; font-size: 15px; }
+  .fac .res { font-size: 12px; line-height: 1.7; }
+  .fac .tag { font-size: 11px; color: #888; }
+  /* 行动按钮区：每个动作 = 一个小框 [按钮][选项…]。
+     按钮恒在左、其下拉选项恒在右，同框包裹 —— 玩家一眼看出选项属于哪个按钮。
+     （原先 select 先 append、按钮后 append，选项反倒在按钮左边，且彼此平铺无分组，极易误读。） */
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .act-box { display: inline-flex; align-items: center; gap: 5px; padding: 3px 6px;
+    border: 1px dashed #c9c2b2; border-radius: 9px; background: #faf7ef; }
+  .act-box:hover { border-color: #8a7c57; background: #f4eddd; box-shadow: 0 0 0 2px rgba(138,124,87,.12); }
+  .act-box > button { margin: 0; }
+  .act-box > select { max-width: 200px; }
+  .act-exile-tip { flex-basis: 100%; background: #fdeceb; border: 1px solid #e3b3ae; color: #a03a30;
+    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; line-height: 1.6; }
+  .ap { font-weight: bold; color: #b8860b; }
+  #myActs { margin: 8px 0; }
+  #myActs span { display: inline-block; background: #efe9da; border-radius: 4px; padding: 3px 8px; margin: 3px; font-size: 13px; cursor: pointer; }
+  #log { height: 180px; overflow-y: auto; background: #f7f4ec; border-radius: 8px; padding: 10px; font-size: 13px; line-height: 1.6; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .col { flex: 1; min-width: 280px; }
+  .rules { font-size: 12px; color: #555; line-height: 1.7; }
+  /* 胜利条件区块 */
+  .vc-title { font-size: 15px; font-weight: bold; color: #b8860b; margin: 2px 0 6px; border-bottom: 2px solid #e3d9bf; padding-bottom: 5px; }
+  .vc-note { font-size: 12px; color: #8a7c57; margin-bottom: 10px; line-height: 1.6; }
+  .vc { background: #fbf8f0; border-left: 3px solid #d9cba6; border-radius: 5px; padding: 7px 10px; margin-bottom: 7px; }
+  .vc-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+  .vc-name { font-weight: bold; font-size: 13.5px; white-space: nowrap; }
+  .vc-cond { font-size: 13px; color: #333; }
+  .vc-cond b { color: #b8860b; font-size: 14px; }
+  .vc-why { font-size: 11.5px; color: #888; margin-top: 3px; line-height: 1.55; }
+  .vc-last { background: #f2ede0; border-radius: 5px; padding: 8px 10px; margin: 10px 0; font-size: 12px; line-height: 1.7; color: #555; }
+  .vc-sep { height: 1px; background: #e3d9bf; margin: 12px 0; }
+  .win { font-size: 22px; font-weight: bold; color: #b8860b; text-align: center; padding: 14px; }
+  .copy { background: #8a7c57; }
+  a { color: #6b5d3e; }
+
+  /* 势力陨落 · 失败动画 */
+  #omen { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+    background: rgba(10,8,6,.82); backdrop-filter: blur(3px); animation: omenBg 3.4s ease forwards; }
+  #omen .omenBox { text-align: center; color: #f3ead6; animation: omenBox 3.4s ease forwards; }
+  #omen .omenRune { font-size: 72px; line-height: 1; filter: drop-shadow(0 0 18px currentColor); animation: omenRune 3.4s ease forwards; }
+  #omen .omenTitle { font-size: 30px; font-weight: bold; letter-spacing: 6px; margin: 14px 0 8px;
+    text-shadow: 0 0 22px rgba(192,57,43,.9); }
+  #omen .omenSub { font-size: 15px; opacity: .92; color: #f0c9a0; }
+  #omen .omenLine { margin-top: 16px; height: 3px; width: 0; background: linear-gradient(90deg,transparent,#c0392b,transparent);
+    animation: omenLine 3.4s ease forwards; }
+  #omen .crack { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, transparent 30%, rgba(0,0,0,.55) 100%);
+    animation: omenCrack 3.4s ease forwards; }
+  @keyframes omenBg { 0% { opacity: 0; } 12% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes omenBox { 0% { transform: scale(.7); opacity: 0; } 18% { transform: scale(1.06); opacity: 1; } 26% { transform: scale(1); } 82% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.04); opacity: 0; } }
+  @keyframes omenRune { 0% { transform: rotate(-18deg) scale(.6); opacity: 0; } 22% { transform: rotate(0) scale(1.15); opacity: 1; } 30% { transform: scale(1); } 70% { transform: scale(1) rotate(0); opacity: 1; } 100% { transform: scale(1.3) rotate(8deg); opacity: 0; } }
+  @keyframes omenLine { 0% { width: 0; opacity: 0; } 30% { width: 260px; opacity: 1; } 75% { width: 260px; opacity: 1; } 100% { width: 320px; opacity: 0; } }
+  @keyframes omenCrack { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 1; } }
+  .fac.dead { filter: grayscale(.85); opacity: .45; position: relative; }
+  .fac.dead::after { content: '☠ 已出局'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: bold; color: #c0392b; transform: rotate(-8deg); letter-spacing: 2px; }
+  .site.o-eliminated { border-color: #666; opacity: .5; border-style: dashed; }
+  .dead-card { opacity: .6; }
+  .badges { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .bd { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #efe9da; color: #6b5d3e; }
+  .bd.vassal { background: #e7e0f5; color: #5b3fa0; }
+  .bd.lord { background: #f5e7d5; color: #a86a1f; }
+  .bd.curse { background: #f7dcdc; color: #b02a2a; }
+  .bd.puppet { background: #2b2b33; color: #e8d9a0; font-weight: bold; border: 1px solid #b8963a; }
+  .ban-tip { background: #2b2b33; color: #e8d9a0; border: 1px solid #b8963a; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; line-height: 1.7; }
+  .ban-tip b { color: #ffd76a; }
+  .pactList { grid-column: 1 / -1; background: #f0f7ef; border: 1px solid #bfe0bb; border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>乱世五方 · 联机对局</h1>
+  <span class="code" id="verTag" title="版本号（唯一来源：package.json）" style="background:#4a4340;">v1.3.0</span>
+  <a href="download/" style="color:#f0c060;font-size:13px;margin-left:12px;text-decoration:none;border:1px solid #f0c060;padding:2px 8px;border-radius:4px;">下载桌面版 ↓</a>
+  <span class="code" id="hdrCode">房间：—</span>
+  <span id="hdrFac" class="code">势力：未选</span>
+  <span id="hdrStatus" class="code">未连接</span>
+  <input id="inviteUrl" readonly size="40" class="hidden">
+  <button id="copyBtn" class="copy hidden">复制邀请链接</button>
+  <button id="leaveBtn" class="hidden" style="background:#8a5a5a;">退出房间</button>
+</header>
+
+<div class="wrap">
+
+  <!-- 大厅 -->
+  <div id="lobby" class="card">
+    <h2>进入对局</h2>
+    <div class="sec">你的昵称：<input id="name" placeholder="如 李想" value="玩家"></div>
+    <div class="sec">
+      <button id="createBtn">创建房间（你当房主）</button>
+      <span style="margin:0 10px;color:#888;">或</span>
+      房间码：<input id="joinCode" size="6"> <button id="joinBtn">加入</button>
+    </div>
+    <p class="rules">规则摘要：<b>平民</b>占≥4据点+声望≥85（以德服人）｜ <b>土匪</b>占≥4据点+金≥345+武≥200（立山头）｜ <b>异能者</b>占≥3处秘境+精神上限≥150（证道飞升）｜ <b>商盟</b>占≥4据点(含商港)+金≥430+武≥480+银票≥18（财可通神）｜ <b>保皇党</b>占≥4据点(含旧都)+声望≥50（克复正统）。五方皆 3 行动点；扩张/施术/收买/安民/劫掠/诏令 耗 2 点，其余 1 点。外交含示好/结盟/离间/称臣。<a href="#" id="ruleToggle">展开完整规则</a></p>
+    <div id="fullRules" class="rules hidden">
+      <div class="vc-title">★ 各势力胜利条件</div>
+      <div class="vc-note">任一势力达成以下条件之一即立刻获胜；若 20 回合期满仍无人达成，则由综合实力最强者承天命而王。</div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#2e8b57">平民 · 以德服人</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点（自有，不含附庸）＋ 声望 <b>≥85</b></span>
+        </div>
+        <div class="vc-why">平民声望积累最快，唯经营有方、四方归心者可在终局前达成。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#c0392b">土匪 · 立山头</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点 ＋ 金 <b>≥345</b> ＋ 武 <b>≥200</b></span>
+        </div>
+        <div class="vc-why">土匪无稳定税源，全凭劫掠积累；须劫掠顺遂方能屯足兵马钱粮，割据一方。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#8e44ad">异能者 · 证道飞升</span>
+          <span class="vc-cond">占 <b>≥3</b> 处秘境 ＋ 精神上限 <b>≥150</b></span>
+        </div>
+        <div class="vc-why">不靠人口与地盘，靠守住灵脉静修圆满；须近 20 回合，且扛住四方对灵脉的轮番争夺。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#ba7517">商盟 · 财可通神</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点（<b>含商港</b>）＋ 金 <b>≥430</b> ＋ 武 <b>≥480</b> ＋ 银票 <b>≥18</b></span>
+        </div>
+        <div class="vc-why">金源最广，须真正经营商路、垄断天下财路，方能把金山化为兵甲与商誉。</div>
+      </div>
+      <div class="vc">
+        <div class="vc-row">
+          <span class="vc-name" style="color:#4a6fb0">保皇党 · 克复正统</span>
+          <span class="vc-cond">占 <b>≥4</b> 据点（<b>含旧都</b>）＋ 声望 <b>≥50</b></span>
+        </div>
+        <div class="vc-why">声望来源最窄（仅靠固城法统且自然衰减），须持续经营方能号令天下。</div>
+      </div>
+      <div class="vc-last"><b>通用终局</b>：其余势力尽数出局 → 独霸天下，立刻获胜 ｜ 20 回合期满仍多方并存 → 天道按「地盘×90 ＋ 兵力×1.6 ＋ 声望×1.5 ＋ 人口×0.6 ＋ 金钱(上限200)×0.2」钦定综合实力最强者为霸主。<br>
+      <b>出局</b>：人口耗尽 → 立即出局；尽失全部地盘 → 进入流亡（有 1 回合回旋余地），连续 2 回合无地才真正覆灭。</div>
+      <div class="vc-sep"></div>
+      <b>通用动作</b>：征粮(粮+20,1) ｜ 募兵(人口+30耗粮15,1) ｜ 练兵(武+45耗金10,1) ｜ 巡防(指定据点防御+10,1) ｜ 建设(指定领地产出+10,1) ｜ 扩张(向相邻据点出兵,2) ｜ 施术(异能者专用：落雷进攻+30/慑魂目标防御-20,耗精神,2) ｜ 外交(1)。<br>
+      <b>商盟专有</b>：雇佣兵(金-50→武+50,1) ｜ 收买(银票-2+金-10，占相邻防≤190据点,2) ｜ 垄断(每金产点金产+50%) ｜ 贸易汇率优(少付20%) ｜ 银票每金产点+6/回合(保底+4)。<br>
+      <b>土匪专有</b>：劫掠(武力强夺相邻据点，耗武15+声望5，掳金18~32，2点) —— 土匪无稳定税源，全靠劫掠积累立山头。<br>
+      <b>平民专有</b>：安民(人口-70粮-35，招抚相邻有主之地，城防≤200方可,2点) —— 以仁德感召，百姓箪食壶浆。<br>
+      <b>保皇党专有</b>：诏令(占相邻无主城防≤170,金35,全场至多3次,2点,法统+2声望) ｜ 每占一城+2声望(法统号召) ｜ 每回合30%忠臣来投(人口+20)。<br>
+      <b>异能者专有</b>：据秘境静修，每处秘境每回合精神上限+2（据3脉约9~10回合可圆满）｜ 据秘境而守时，护脉大阵+45防御。<br>
+      <b>战斗</b>：弱防(≤150)无主据点兵不血刃占领；其余 攻方(武+围攻累积+落雷+1d6) vs 守方(防御+民心壁垒+护脉大阵+1d6)，攻高则占，败则守方防御-5、损失人口30，围城之势累积(下回合攻+20/次)。<br>
+      <b>外交/称臣</b>：示好+15 ｜ 提议结盟(成功率40%+关系/2，成则+60结盟) ｜ 离间(另两方各−20) ｜ 威慑−10 ｜ 破盟宣战−80(背信声望−10) ｜ 令称臣(关系≥30或已占其多数据点，成功率50%+关系/2，成则对方纳贡金+10粮+10、你声望+10) ｜ 称臣(求庇护)。<br>
+      <b>产出与耗粮</b>：据点每回合产出；人口每回合耗粮=人口×0.1，粮<0则人口流失。声望每回合自然衰减(每20点-1)。地盘>2时每块地耗粮8金6(守土开销)。异能者占秘境精神上限+6。<br>
+      <b>出局</b>：失去<b>全部地盘</b>后进入流亡(尚有1回合回旋)，连续2回合无地或人口耗尽方真正覆灭；仅剩一方存活者独霸天下。20回合僵局则按综合实力(地盘+兵力+声望)评定霸主。
+    </div>
+  </div>
+
+  <!-- 选势力 -->
+  <div id="pick" class="card hidden">
+    <h2>选择你要执掌的势力</h2>
+    <div id="pickIdentity" class="rules" style="margin:4px 0 10px;"></div>
+    <div id="facCards" class="fac-grid"></div>
+    <div class="sec" id="hostStart" style="margin-top:12px;"></div>
+  </div>
+
+  <!-- 对局 -->
+  <div id="game" class="hidden">
+    <div id="spectatorTip" class="ban-tip" style="display:none;">👁 你当前是<b>旁观者</b>（未执掌任何势力）。
+      <button id="joinPlayBtn" style="margin-left:8px;padding:4px 12px;">执掌一方，即刻入局</button></div>
+    <div class="row">
+      <div class="col">
+        <div class="card">
+          <h2 style="margin-top:0">乱世版图 · 第<span id="roundNo">0</span>回合</h2>
+          <div class="map-wrap"><div id="map"></div></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card">
+          <h2 style="margin-top:0">五方势力</h2>
+          <div id="facPanels" class="fac-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0">你的行动 <span class="ap">剩余行动点：<span id="apLeft">0</span></span></h2>
+      <div id="banTip" class="ban-tip" style="display:none"></div>
+      <div id="actBtns" class="acts"></div>
+      <div id="myActs"></div>
+      <button id="submitBtn">提交本回合行动</button>
+      <button id="clearBtn">清空</button>
+      <span id="submitHint" class="tag"></span>
+    </div>
+
+    <div class="card" id="wishCard"></div>
+
+    <div class="card">
+      <h2 style="margin-top:0">战报日志</h2>
+      <div id="log"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let ws = null, roomId = null, playerId = null, myFaction = null, state = null;
+let outbox = [];          // WS 未就绪时排队的消息，连上后自动补发
+let reconnectTimer = null;
+let pendingSubmit = false; // 行动已发出、等待服务端确认（防重复提交 / 防"假提交"）
+let outRestored = false;   // 本次连接是否已尝试用原身份重入房
+let latePick = false;      // 旁观者点了"中途入局"，临时显示选势力页
+const FKEYS5 = ['civilian', 'bandit', 'esper', 'merchant', 'royalist'];
+const FNAME = { civilian: '平民', bandit: '土匪', esper: '异能者', merchant: '商盟', royalist: '保皇党' };
+const FCOLOR = { civilian: '#2e8b57', bandit: '#c0392b', esper: '#8e44ad', merchant: '#ba7517', royalist: '#4a6fb0' };
+
+document.getElementById('ruleToggle').onclick = e => { e.preventDefault(); document.getElementById('fullRules').classList.toggle('hidden'); };
+document.getElementById('copyBtn').onclick = () => { const u = document.getElementById('inviteUrl'); u.select(); document.execCommand('copy'); };
+
+function setConn(status, ok) {
+  const el = document.getElementById('hdrStatus');
+  el.textContent = status;
+  el.style.color = ok ? '' : '#ffb3a0';
+  // 连接未就绪时禁用「创建/加入」，杜绝"点了没反应"的竞态
+  document.getElementById('createBtn').disabled = !ok;
+  document.getElementById('joinBtn').disabled = !ok;
+}
+
+function flushOutbox() {
+  while (outbox.length) {
+    const o = outbox.shift();
+    try { ws.send(JSON.stringify(o)); } catch (e) { outbox.unshift(o); break; }
+  }
+}
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}`);
+  outRestored = false;   // 每个新连接都允许一次"原身份重入"
+  setConn('连接中…', false);
+  ws.onopen = () => {
+    setConn('已连接', true);
+    const p = new URLSearchParams(location.search);
+    const urlRoom = (p.get('room') || '').trim().toUpperCase();
+    if (urlRoom) document.getElementById('joinCode').value = urlRoom;
+    // ★ 邀请链接的 ?room= 是明确的"加入这个房间"意图，优先级高于本地残留会话：
+    //   否则旧会话会把玩家带进一个早已不存在的房间 → "房间不存在"，还丢失链接里的正确房间码。
+    if (urlRoom && urlRoom !== roomId) {
+      roomId = null; playerId = null;   // 丢弃旧会话，改用链接指定的房间
+      outRestored = true;
+      ws.send(JSON.stringify({ t: 'join', roomId: urlRoom, name: document.getElementById('name').value.trim() || '玩家' }));
+      return;
+    }
+    // 重连恢复：若此前已在一个房间里，自动以原身份重新入房，保住房主资格/已选势力
+    if (roomId && playerId && !outRestored) {
+      outRestored = true;
+      ws.send(JSON.stringify({ t: 'join', roomId, playerId, name: document.getElementById('name').value.trim() || undefined }));
+      return;
+    }
+    flushOutbox();   // 连接期间排队的创建/加入请求此刻真正发出
+  };
+  ws.onclose = () => {
+    setConn('断开，重连中…', false);
+    // 断线时若有提交在途，解除锁定，重连后玩家可重新提交（服务端未收到则 submitted 仍为 false）
+    if (typeof pendingSubmit !== 'undefined' && pendingSubmit) { pendingSubmit = false; }
+    if (!reconnectTimer) reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, 1500);
+  };
+  ws.onerror = () => { /* 错误会随后触发 onclose，统一在 onclose 处理重连 */ };
+  ws.onmessage = ev => { const m = JSON.parse(ev.data); handle(m); };
+}
+function sendMsg(o) {
+  if (ws && ws.readyState === 1) { ws.send(JSON.stringify(o)); }
+  else { outbox.push(o); }   // 未连上先排队，避免消息被静默吞掉
+}
+
+document.getElementById('createBtn').onclick = () => {
+  if (!ws || ws.readyState !== 1) { alert('正在连接服务器，请稍候再点「创建房间」'); return; }
+  // 关键：创建新房间前，先丢弃本地残留会话 —— 否则刷新/重连会把玩家自动带回旧房间，
+  //   导致"新房间码"与"旧会话"错位，别人拿码加入就说"房间不存在"。
+  try { sessionStorage.removeItem('lswf'); } catch (e) {}
+  roomId = null; playerId = null; state = null; myActs = []; outRestored = true;
+  if (location.search) history.replaceState(null, '', location.origin + location.pathname);  // 去掉 ?room=，避免被链接带回旧房
+  sendMsg({ t: 'create', name: document.getElementById('name').value.trim() || '房主' });
+};
+document.getElementById('joinBtn').onclick = () => {
+  const code = document.getElementById('joinCode').value.trim().toUpperCase();
+  if (!code) return alert('请输入房间码');
+  if (!ws || ws.readyState !== 1) { alert('正在连接服务器，请稍候再点「加入」'); return; }
+  // 手动加入：丢弃旧会话，以输入的房间码为准（新身份）
+  try { sessionStorage.removeItem('lswf'); } catch (e) {}
+  roomId = null; playerId = null; outRestored = true;
+  sendMsg({ t: 'join', roomId: code, name: document.getElementById('name').value.trim() || '玩家' });
+};
+
+function saveSession() { try { sessionStorage.setItem('lswf', JSON.stringify({ roomId, playerId })); } catch (e) {} }
+function loadSession() { try { const s = JSON.parse(sessionStorage.getItem('lswf') || 'null'); if (s && s.roomId && s.playerId) { roomId = s.roomId; playerId = s.playerId; } } catch (e) {} }
+
+function handle(m) {
+  if (m.t === 'created') { roomId = m.roomId; playerId = m.playerId; saveSession(); showInvite(); toPick(); }
+  else if (m.t === 'joined') {
+    const rejoin = (roomId === m.roomId && state);   // 重连补入：保持当前视图，交给随后的 state 渲染
+    roomId = m.roomId; playerId = m.playerId; saveSession();
+    showInvite();
+    if (!rejoin) toPick();
+  }
+  else if (m.t === 'error') {
+    pendingSubmit = false;
+    // 房间不存在：清掉会话回大厅，但保留 URL 里的 ?room=（那是链接指定的房间码，不能丢），
+    //   并提示用户核对房间码，而不是静默跳转把码也清掉。
+    if (/房间不存在/.test(m.text || '')) {
+      try { sessionStorage.removeItem('lswf'); } catch (e) {}
+      roomId = null; playerId = null; state = null; myActs = [];
+      document.getElementById('pick').classList.add('hidden');
+      document.getElementById('game').classList.add('hidden');
+      document.getElementById('lobby').classList.remove('hidden');
+      document.getElementById('hdrCode').textContent = '房间：—';
+      document.getElementById('leaveBtn').classList.add('hidden');
+      document.getElementById('copyBtn').classList.add('hidden');
+      document.getElementById('inviteUrl').classList.add('hidden');
+      alert('房间不存在：可能房间码有误，或房主已解散/离开了该房间。请让房主重新创建房间，并把新的房间码或邀请链接发给你。');
+      return;
+    }
+    alert(m.text);
+    renderActions();
+  }
+  else if (m.t === 'state') {
+    const prev = state;
+    state = m;
+    // 房主「再来一局」：检测到对局被重置（回到未开局）→ 清理上一局的本地残留，避免旧战报/旧胜利横幅串台
+    if (prev && prev.started && !m.started) {
+      myActs = []; pendingSubmit = false; lastElimSig = '';
+      const ob = document.getElementById('winBanner'); if (ob) ob.remove();
+      const om = document.getElementById('omen'); if (om) om.remove();
+      latePick = false;
+    }
+    // 服务端确认本回合已提交 → 此刻才清空本地行动，避免"UI 已清空但服务端没收到"的假提交
+    const me = m.yourFaction && m.factions ? m.factions[m.yourFaction] : null;
+    if (me && me.submitted) { myActs = []; pendingSubmit = false; }
+    render();
+  }
+}
+function showInvite() {
+  document.getElementById('hdrCode').textContent = '房间：' + roomId;
+  const url = location.origin + location.pathname + '?room=' + roomId;
+  const inp = document.getElementById('inviteUrl'); inp.value = url; inp.classList.remove('hidden');
+  document.getElementById('copyBtn').classList.remove('hidden');
+  document.getElementById('leaveBtn').classList.remove('hidden');
+}
+function toPick() { document.getElementById('lobby').classList.add('hidden'); document.getElementById('pick').classList.remove('hidden'); }
+
+// 旁观者中途入局入口
+document.getElementById('joinPlayBtn').onclick = () => { latePick = true; render(); };
+
+// 退出房间：清掉本地会话并回到大厅（否则刷新会被自动带回旧房）
+document.getElementById('leaveBtn').onclick = () => {
+  try { sessionStorage.removeItem('lswf'); } catch (e) {}
+  roomId = null; playerId = null; state = null; myActs = []; pendingSubmit = false; outRestored = false; latePick = false;
+  document.getElementById('pick').classList.add('hidden');
+  document.getElementById('game').classList.add('hidden');
+  document.getElementById('lobby').classList.remove('hidden');
+  document.getElementById('hdrCode').textContent = '房间：—';
+  document.getElementById('hdrFac').textContent = '势力：未选';
+  document.getElementById('inviteUrl').classList.add('hidden');
+  document.getElementById('copyBtn').classList.add('hidden');
+  location.href = location.origin + location.pathname;   // 去掉 ?room= 参数，彻底离开
+};
+
+function render() {
+  if (latePick && state.yourFaction) latePick = false;   // 已执掌势力 → 回到对局界面
+  document.getElementById('hdrCode').textContent = '房间：' + state.roomId;
+  document.getElementById('hdrFac').textContent = '势力：' + (state.yourFaction ? FNAME[state.yourFaction] : '未选');
+  document.getElementById('roundNo').textContent = state.round;
+
+  if (state.status === 'LOBBY' || !state.started || latePick) {          // latePick：旁观者主动选择"中途入局"
+    renderPick();
+    document.getElementById('pick').classList.remove('hidden');
+    document.getElementById('game').classList.add('hidden');
+    if (state.started) document.getElementById('pickIdentity').innerHTML =
+      '<span style="color:#b8860b;">对局进行中 · 可选择一个尚无人执掌的势力即刻入局（本轮沿用 AI 行动，下一回合起由你亲自操控）</span>';
+    return;
+  }
+  document.getElementById('pick').classList.add('hidden');
+  document.getElementById('game').classList.remove('hidden');
+
+  // 旁观者（未执掌任何势力，如出局后或未选就开局）：明确提示，避免行动区空白令人困惑
+  const spect = document.getElementById('spectatorTip');
+  if (spect) { spect.style.display = state.yourFaction ? 'none' : 'block'; }
+
+  renderMap(); renderFacPanels(); renderActions(); renderWish(); renderLog();
+  playEliminationAnim(state.eliminatedThisTurn);
+
+  if (state.status === 'OVER') {
+    const old = document.getElementById('winBanner'); if (old) old.remove();
+    const w = document.createElement('div'); w.className = 'win'; w.id = 'winBanner';
+    w.innerHTML = `<div>★ ${FNAME[state.winner]} 胜利！（${state.winReason}）</div>`;
+    // 再来一局：仅房主可发起（保留房间与各方势力，重开一局）
+    if (state.isHost) {
+      const again = document.createElement('button');
+      again.id = 'againBtn'; again.textContent = '🔁 再来一局';
+      again.style.cssText = 'font-size:18px;padding:11px 30px;margin-top:12px;background:#8a6d3b;';
+      again.onclick = () => {
+        again.disabled = true; again.textContent = '正在重开…';
+        sendMsg({ t: 'again' });
+        setTimeout(() => { if (document.getElementById('againBtn')) { again.disabled = false; again.textContent = '🔁 再来一局'; } }, 4000);
+      };
+      w.appendChild(again);
+    } else {
+      const tip = document.createElement('div');
+      tip.className = 'tag'; tip.style.cssText = 'font-size:14px;margin-top:10px;';
+      tip.textContent = '等待房主开启「再来一局」…';
+      w.appendChild(tip);
+    }
+    document.getElementById('log').parentNode.insertBefore(w, document.getElementById('log'));
+  } else {
+    const old = document.getElementById('winBanner'); if (old) old.remove();   // 新回合/重开时清掉旧胜利横幅
+  }
+}
+
+let lastElimSig = '';
+function playEliminationAnim(list) {
+  if (!list || !list.length) return;
+  const sig = list.map(e => e.fac).join(',') + '@' + state.round;
+  if (sig === lastElimSig) return;          // 同一结算只播一次
+  lastElimSig = sig;
+  const queue = list.slice();                // 复制，避免污染 state
+  showOmen(queue);
+}
+function showOmen(queue) {
+  if (!queue.length) return;
+  const e = queue.shift();                    // 逐条播放
+  const fac = e.fac;
+  const isMe = state.yourFaction === fac;
+  const rune = { civilian: '⚑', bandit: '⚔', esper: '✦', merchant: '⚖', royalist: '♛' }[fac] || '☠';
+  const color = FCOLOR[fac] || '#c0392b';
+
+  const div = document.createElement('div'); div.id = 'omen';
+  div.innerHTML = `<div class="crack"></div>
+    <div class="omenBox">
+      <div class="omenRune" style="color:${color}">${rune}</div>
+      <div class="omenTitle" style="color:${color}">${FNAME[fac]} · 势 力 覆 灭</div>
+      <div class="omenSub">${isMe ? '你的基业就此崩塌，天下已无你立锥之地……' : `${FNAME[fac]}失去了最后一块地盘`}</div>
+      <div class="omenSub" style="margin-top:6px;color:#c0392b;">${e.reason || '失去所有地盘'}</div>
+      <div class="omenLine"></div>
+    </div>`;
+  document.body.appendChild(div);
+  setTimeout(() => {
+    div.remove();
+    if (queue.length) showOmen(queue);   // 连续出局依次播放
+  }, 3400);
+}
+
+function renderPick() {
+  const box = document.getElementById('facCards'); box.innerHTML = '';
+  FKEYS5.forEach(f => {
+    const fc = state.factions[f];
+    const taken = fc.humanName;
+    const mine = state.yourFaction === f;
+    const div = document.createElement('div'); div.className = 'fac ' + f;
+    let statusTxt = taken ? ('玩家：' + taken) : 'AI 托管';
+    if (mine) statusTxt = '✓ 你执掌';
+    div.innerHTML = `<h3>${fc.name}</h3><div class="res">人口 ${fc.pop} ｜ 粮 ${fc.food}<br>武 ${fc.weapon} ｜ 金 ${fc.gold}<br>声望 ${fc.prestige}${fc.spirit != null ? (' ｜ 精神 ' + fc.spirit + '/' + fc.spiritMax) : ''}${fc.silver != null ? (' ｜ 银票 ' + fc.silver + '/' + fc.silverMax) : ''}</div><div class="tag">${statusTxt}</div>`;
+    if (!taken || mine) {
+      const b = document.createElement('button');
+      b.textContent = mine ? '取消选择' : '选择';
+      b.onclick = () => sendMsg(mine ? { t: 'unpick', faction: f } : { t: 'pick', faction: f });
+      div.appendChild(b);
+    }
+    box.appendChild(div);
+  });
+  // 身份指示：让"我到底是不是房主"一眼可见，不再靠猜
+  const idEl = document.getElementById('pickIdentity');
+  if (idEl) {
+    const players = Object.values(state.factions || {}).filter(f => f.controller === 'human').map(f => f.humanName).filter(Boolean);
+    idEl.innerHTML = `房间码 <b>${state.roomId || roomId || '—'}</b> ｜ 你的身份：<b style="color:${state.isHost ? '#2e8b57' : '#b8860b'}">${state.isHost ? '房主' : '加入者'}</b>`
+      + ` ｜ 在座：${players.length ? players.join('、') : '仅你一人'}`;
+  }
+  const hs = document.getElementById('hostStart'); hs.innerHTML = '';
+  if (state.isHost) {
+    const b = document.createElement('button');
+    b.textContent = '开始游戏';
+    b.style.fontSize = '18px'; b.style.padding = '12px 28px'; b.style.background = '#2e8b57';
+    b.onclick = () => { b.disabled = true; b.textContent = '正在开始…'; sendMsg({ t: 'start' }); setTimeout(() => { if (state && !state.started) { b.disabled = false; b.textContent = '开始游戏'; } }, 4000); };
+    hs.appendChild(b);
+  } else {
+    hs.innerHTML = '<span class="tag" style="color:#b8860b;font-weight:bold;">你是加入者，本局需等房主点「开始游戏」。若房主已离开，请让其重新创建房间。</span>';
+  }
+}
+
+function renderMap() {
+  const map = document.getElementById('map'); map.innerHTML = '';
+  const OLABEL = { gold: '金', food: '粮', weapon: '武', prestige: '声望', spirit: '精神', pop: '人口' };
+  state.sites.forEach(s => {
+    const d = document.createElement('div');
+    const ownerDead = s.owner && state.factions[s.owner] && state.factions[s.owner].alive === false;
+    d.className = 'site o-' + (s.owner || 'null') + (ownerDead ? ' o-eliminated' : '');
+    // 坐标按 620×460 设计网格换算为百分比，容器缩放时版图整体等比跟随，不会出框
+    d.style.left = (s.x / 620 * 100) + '%';
+    d.style.top = (s.y / 460 * 100) + '%';
+    const out = Object.keys(s.output || {}).map(k => `${OLABEL[k] || k}+${s.output[k]}`).join(' ');
+    const ownerTxt = s.owner ? FNAME[s.owner] : '无主';
+    const tip = `${s.name}${s.secret ? '｜秘境' : ''}｜占据：${ownerTxt}｜防御：${s.defense}｜产出：${out}｜作用：${s.role || ''}`;
+    // 卡片只留 名称/占据/防御 三行（产出与作用看悬停提示），保证 16 城互不重叠
+    d.innerHTML = `<div class="nm">${s.name}${s.secret ? '<span class="sec-tag">秘</span>' : ''}</div><small>${ownerTxt}</small><small>防御 ${s.defense}</small>`;
+    d.title = tip;
+    map.appendChild(d);
+  });
+}
+
+function renderFacPanels() {
+  const box = document.getElementById('facPanels'); box.innerHTML = '';
+  FKEYS5.forEach(f => {
+    const fc = state.factions[f];
+    const dead = fc.alive === false;
+    const div = document.createElement('div'); div.className = 'fac ' + f + (dead ? ' dead' : '');
+    const badges = [];
+    // 附庸标记
+    if (state.vassal && state.vassal[f]) badges.push(`<span class="bd vassal">附庸于${FNAME[state.vassal[f]]}</span>`);
+    FKEYS5.forEach(o => { if (o !== f && state.vassal && state.vassal[o] === f) badges.push(`<span class="bd lord">${FNAME[o]}称臣</span>`); });
+    if (state.curses && state.curses[f]) badges.push(`<span class="bd curse">天谴缠身 ${state.curses[f].turns}回合</span>`);
+    // 被夺舍 / 傀儡
+    const ban = state.bans && state.bans[f];
+    const pup = state.puppets && state.puppets[f];
+    if (ban && ban.by) badges.push(`<span class="bd puppet">首领被${FNAME[ban.by]}夺舍·唯余建设与外交</span>`);
+    FKEYS5.forEach(o => { if (o !== f && state.puppets && state.puppets[o] && state.puppets[o].by === f) badges.push(`<span class="bd lord">${FNAME[o]}已为傀儡</span>`); });
+    div.innerHTML = `<h3>${fc.name} <span class="tag">${dead ? '已出局' : (fc.controller === 'human' ? (fc.humanName || '玩家') : 'AI')}</span></h3>
+      <div class="res">人口 ${fc.pop} ｜ 粮 ${fc.food}<br>武 ${fc.weapon} ｜ 金 ${fc.gold}<br>声望 ${fc.prestige}${fc.spirit != null ? '<br>精神 ' + fc.spirit + '/' + fc.spiritMax : ''}${fc.silver != null ? '<br>银票 ' + fc.silver + '/' + fc.silverMax : ''}</div>
+      ${badges.length ? '<div class="badges">' + badges.join('') + '</div>' : ''}`;
+    box.appendChild(div);
+  });
+  // 永好盟约一览
+  const pactKeys = Object.keys(state.pacts || {});
+  if (pactKeys.length) {
+    const pd = document.createElement('div'); pd.className = 'pactList';
+    pd.innerHTML = '<b>永好之约</b>：' + pactKeys.map(k => { const [a, b] = k.split('|'); return `${FNAME[a]}⇄${FNAME[b]}`; }).join('　') + '<br><span class="tag">盟约在身者不得互攻；撕毁者声望暴跌、遭天下共讨</span>';
+    box.appendChild(pd);
+  }
+}
+
+let myActs = [];
+function renderActions() {
+  if (!state.yourFaction) return;
+  const mine = state.factions[state.yourFaction];
+  const actCard = document.getElementById('actBtns').closest('.card');
+  if (mine && mine.alive === false) {          // 已出局：禁用行动区
+    document.getElementById('actBtns').innerHTML = '';
+    document.getElementById('myActs').innerHTML = '';
+    document.getElementById('submitBtn').disabled = true;
+    document.getElementById('clearBtn').disabled = true;
+    document.getElementById('apLeft').textContent = '—';
+    document.getElementById('submitHint').innerHTML = '<span style="color:#c0392b;font-weight:bold;">你的势力已出局，仅可旁观</span>';
+    if (actCard) actCard.classList.add('dead-card');
+    return;
+  }
+  const ap = apOf(state.yourFaction);
+  let used = 0; myActs.forEach(a => used += (['expand','cast','bribe','settle','raid','decree'].includes(a.type)) ? 2 : 1);
+  document.getElementById('apLeft').textContent = ap - used;
+  const myBan = state.bans && state.bans[state.yourFaction];
+
+  const box = document.getElementById('actBtns'); box.innerHTML = '';
+  const owned = state.sites.filter(s => s.owner === state.yourFaction).map(s => s.id);
+  // 【流亡之师】已无立锥之地者不受"须与己地相邻"之限，可直取天下任一城
+  //   —— 与引擎 engine.js 的 adjOk()、AI 的 isExile 口径完全一致。
+  //   原先此处无此豁免：owned 为空 → adjIds 为空 → expOpts 为空 → 界面上连「扩张」
+  //   按钮都不生成，所谓的"流亡 1 回合续命"形同虚设，玩家点不到任何进攻手段。
+  const isExile = owned.length === 0;
+  const adjIds = new Set(); state.sites.forEach(s => { if (owned.includes(s.id)) s.adj.forEach(a => adjIds.add(a)); });
+  const expOpts = state.sites.filter(s => (isExile || adjIds.has(s.id)) && s.owner !== state.yourFaction);
+  const isEsper = state.yourFaction === 'esper';
+  const isMerchant = state.yourFaction === 'merchant';
+  const isRoyal = state.yourFaction === 'royalist';
+  const isCivil = state.yourFaction === 'civilian';
+  const isBandit = state.yourFaction === 'bandit';
+
+  function sel(id, opts) { const s = document.createElement('select'); s.id = id; opts.forEach(o => { const op = document.createElement('option'); op.value = o.v; op.textContent = o.t; s.appendChild(op); }); return s; }
+  // 被夺舍：仅"建设(build)"与"外交(diplo)"可用，其余按钮置灰禁用
+  const allowOnly = (myBan && Array.isArray(myBan.allowed)) ? myBan.allowed : null;
+  // 行动按钮布局：每个动作 = 一个「小框」[按钮][选项…]。
+  //   按钮恒在左、其下拉选项恒在右，同框包裹 —— 玩家一眼看出选项属于哪个按钮。
+  const grp = (type, label, onPick, selList) => {
+    const wrap = document.createElement('span'); wrap.className = 'act-box';
+    const b = document.createElement('button'); b.textContent = label; b.onclick = onPick;
+    wrap.appendChild(b);
+    (selList || []).forEach(s => wrap.appendChild(s));
+    if (allowOnly && !allowOnly.includes(type)) { b.disabled = true; b.style.opacity = .38; b.style.cursor = 'not-allowed'; }
+    box.appendChild(wrap);
+    return b;
+  };
+
+  // 流亡提示：让玩家明白为何可攻目标突然扩至全图
+  if (isExile) {
+    const tip = document.createElement('div'); tip.className = 'act-exile-tip';
+    tip.innerHTML = '⚑ 你已尽失疆土，流亡之师无处不可往 —— 本回合可直取<b>天下任一城</b>（不受接壤限制；仍受盟约与新附未稳约束）';
+    box.appendChild(tip);
+  }
+
+  grp('produce', '征粮', () => addAct({ type: 'produce' }));
+  grp('recruit', '募兵', () => addAct({ type: 'recruit' }));
+  grp('train', '练兵', () => addAct({ type: 'train' }));
+  if (owned.length) { const ss = sel('defSite', owned.map(id => ({ v: id, t: nameOf(id) }))); grp('defend', '巡防', () => addAct({ type: 'defend', site: ss.value }), [ss]); }
+  if (owned.length) { const ss = sel('ownSite', owned.map(id => ({ v: id, t: nameOf(id) }))); grp('build', '建设', () => addAct({ type: 'build', site: ss.value }), [ss]); }
+  if (expOpts.length) { const ss = sel('expSite', expOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` }))); grp('expand', '扩张', () => addAct({ type: 'expand', site: ss.value }), [ss]); }
+  if (isCivil && expOpts.length) {
+    const ss = sel('settleSite', expOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` })));
+    grp('settle', '安民(人口-70粮-35招抚)', () => addAct({ type: 'settle', site: ss.value }), [ss]);
+  }
+  if (isBandit && expOpts.length) {
+    const ss = sel('raidSite', expOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` })));
+    grp('raid', '劫掠(武-15声望-5掳金)', () => addAct({ type: 'raid', site: ss.value }), [ss]);
+  }
+  if (isEsper) {
+    const sp = sel('spell', [{ v: 'thunder', t: '落雷(+30进攻,耗精4)' }, { v: 'terror', t: '慑魂(防御-20,耗精5)' }]);
+    const ts = sel('castSite', state.sites.map(s => ({ v: s.id, t: nameOf(s.id) })));
+    grp('cast', '施术', () => addAct({ type: 'cast', spell: sp.value, site: ts.value }), [sp, ts]);
+  }
+  if (isMerchant) {
+    grp('hire', '雇佣兵(金-50→武+50)', () => addAct({ type: 'hire' }));
+    const bribeOpts = expOpts.filter(s => !s.owner);
+    if (bribeOpts.length) { const ss = sel('bribeSite', bribeOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}${s.owner ? '/' + FNAME[s.owner] : '/无主'})` }))); grp('bribe', '收买(银票2金10占低防地)', () => addAct({ type: 'bribe', site: ss.value }), [ss]); }
+  }
+  if (isRoyal) {
+    const decOpts = expOpts.filter(s => s.owner === null);
+    if (decOpts.length) { const ss = sel('decSite', decOpts.map(s => ({ v: s.id, t: `${nameOf(s.id)}(防${s.defense}无主)` }))); grp('decree', '诏令(金35占无主低防城,至多3次)', () => addAct({ type: 'decree', site: ss.value }), [ss]); }
+  }
+  // 外交：[命令][对象][外交] 同框
+  const cmd = sel('cmd', [
+    { v: 'befriend', t: '示好(+15)' }, { v: 'propose', t: '提议结盟' }, { v: 'sow', t: '离间' },
+    { v: 'menace', t: '威慑(-10)' }, { v: 'break', t: '破盟宣战' }, { v: 'vassalize', t: '令称臣' }, { v: 'submit', t: '称臣' }, { v: 'trade', t: '贸易(金20换粮20)' }
+  ]);
+  const tg = sel('dipTarget', FKEYS5.filter(f => f !== state.yourFaction).map(f => ({ v: f, t: FNAME[f] })));
+  grp('diplo', '外交', () => { const a = { type: 'diplo', cmd: cmd.value, target: tg.value }; if (a.cmd === 'trade') { a.give = { gold: 20 }; a.get = { food: 20 }; } addAct(a); }, [cmd, tg]);
+  // 被夺舍横幅
+  const banTip = document.getElementById('banTip');
+  if (banTip) { if (myBan && myBan.by) { banTip.style.display = 'block'; banTip.innerHTML = `⚑ 你的首领已被<b>${FNAME[myBan.by]}</b>夺舍操控，神魂易主——此局你<b>唯能【建设】与【外交】</b>，余者皆不得自主。`; } else banTip.style.display = 'none'; }
+
+  const ma = document.getElementById('myActs'); ma.innerHTML = '';
+  myActs.forEach((a, i) => { const sp = document.createElement('span'); sp.textContent = actLabel(a) + ' ✕'; sp.onclick = () => { myActs.splice(i, 1); renderActions(); }; ma.appendChild(sp); });
+
+  const sub = document.getElementById('submitBtn');
+  const submitted = state.factions[state.yourFaction].submitted;
+  const over = used > ap;                       // 行动点超限
+  const canSubmit = !submitted && !pendingSubmit && !over && myActs.length > 0 && state.status === 'PLAYING';
+  sub.disabled = !canSubmit;
+  const hint = document.getElementById('submitHint');
+  if (pendingSubmit) { /* 提交在途，保持"提交中…"提示，勿被覆盖 */ }
+  else if (submitted) hint.textContent = '已提交，等待其他玩家…';
+  else if (state.status !== 'PLAYING') hint.textContent = '';
+  else if (over) hint.innerHTML = `<span style="color:#c0392b;font-weight:bold;">行动点超限！已用 ${used} / 上限 ${ap}，请移除部分行动</span>`;
+  else if (myActs.length === 0) hint.textContent = `请先添加行动（上限${ap}点）`;
+  else hint.innerHTML = `<span style="color:#2e8b57;">已用 ${used} / ${ap} 点，可提交</span>`;
+}
+
+function renderWish() {
+  const box = document.getElementById('wishCard'); box.innerHTML = '';
+  if (state.status !== 'PLAYING') { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const myF = state.yourFaction;
+  const myFc = myF ? state.factions[myF] : null;
+  if (!myFc || myFc.controller !== 'human') { box.classList.add('hidden'); return; }
+  if (myFc.pop <= 0) { box.classList.add('hidden'); return; }
+  if (myFc.wishUsed) { box.innerHTML = '<h2 style="margin-top:0">⚡ 许愿</h2><p class="tag">你已向天道许过愿（每人仅一次）。</p>'; return; }
+
+  box.innerHTML = '<h2 style="margin-top:0">⚡ 许愿（每人仅一次 · 天道公断）</h2>';
+  const tip = document.createElement('p'); tip.className = 'rules';
+  tip.innerHTML = '许下你心中的愿望（<b>50字以内</b>，可天马行空）。<b>天道（GM）会认真读懂你的愿望本意，给贴合语义的结果</b>——<br>可缔结盟约、诅咒仇敌、令其称臣、离间反目、威慑诸方，也可求粮秣、财货、兵威、声望、修为、城防、疆土……<br>还能许<b>换算之愿</b>：如「每10人口加5武」，按你当下人口即时折算兑现。<br>唯有妄图一举定乾坤、过于狂悖（如“我直接统一天下”），才会被天道所弃：势力并入当世最强。<br><span style="color:#8a6d3b;">例：「我和土匪永以为好，世代不相犯」→ 结永久盟约、关系满百，双方不得开战，撕约者遭天下共讨。</span>';
+  box.appendChild(tip);
+
+  const txt = document.createElement('textarea');
+  txt.id = 'wishText'; txt.maxLength = 50; txt.rows = 2; txt.cols = 40;
+  txt.placeholder = '例如：愿风调雨顺，五谷丰登（50字以内）';
+  txt.style.display = 'block'; txt.style.margin = '6px 0';
+  box.appendChild(txt);
+
+  const counter = document.createElement('span'); counter.className = 'tag'; counter.textContent = '0 / 50';
+  txt.oninput = () => { counter.textContent = [...txt.value].length + ' / 50'; };
+  box.appendChild(counter);
+
+  const go = document.createElement('button'); go.textContent = '向天道许愿'; go.style.marginTop = '4px';
+  go.onclick = () => {
+    const v = txt.value.trim();
+    if (!v) return alert('请写下你的愿望');
+    if ([...v].length > 50) return alert('愿望超过 50 字了');
+    sendMsg({ t: 'wish', text: v });
+  };
+  box.appendChild(go);
+}
+
+// 行动点一律从服务端下发的 snapshot 读取（engine 的 ACTION/FACTIONS 是唯一权威）。
+//   原先此处硬编码「异能者 2 点、其余 3 点」，与引擎（统一 3 点）和 server 校验不一致 ——
+//   结果是异能者玩家在浏览器版被凭空扣掉一个行动点，且提交后与服务端校验口径相反。
+function apOf(f) {
+  const fc = (state.factions || {})[f];
+  return (fc && fc.ap != null) ? fc.ap : 3;
+}
+function nameOf(id) { return (state.sites.find(s => s.id === id) || {}).name || id; }
+function actLabel(a) {
+  if (a.type === 'produce') return '征粮';
+  if (a.type === 'recruit') return '募兵';
+  if (a.type === 'train') return '练兵';
+  if (a.type === 'hire') return '雇佣兵';
+  if (a.type === 'defend') return '巡防' + nameOf(a.site);
+  if (a.type === 'build') return '建设' + nameOf(a.site);
+  if (a.type === 'expand') return '扩张' + nameOf(a.site);
+  if (a.type === 'bribe') return '收买' + nameOf(a.site);
+  if (a.type === 'decree') return '诏令' + nameOf(a.site);
+  if (a.type === 'cast') return '施术[' + (a.spell === 'thunder' ? '落雷' : '慑魂') + ']' + nameOf(a.site);
+  if (a.type === 'diplo') { const cm = { befriend: '示好', propose: '提议结盟', sow: '离间', menace: '威慑', break: '破盟宣战', vassalize: '令称臣', submit: '称臣', trade: '贸易' }; return '外交·' + (cm[a.cmd] || a.cmd) + (a.target ? FNAME[a.target] : ''); }
+  return a.type;
+}
+function mkBtn(parent, txt, fn) { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; parent.appendChild(b); }
+function actCost(a) { return (['expand','cast','bribe','settle','raid','decree'].includes(a.type)) ? 2 : 1; }
+function usedPoints() { return myActs.reduce((s, a) => s + actCost(a), 0); }
+function addAct(a) {
+  if (!state.yourFaction) return;
+  const ap = apOf(state.yourFaction);
+  if (usedPoints() + actCost(a) > ap) { alert(`行动点不够：本回合上限 ${ap} 点，已用 ${usedPoints()} 点，该行动需 ${actCost(a)} 点。`); return; }
+  myActs.push(a); renderActions();
+}
+
+document.getElementById('submitBtn').onclick = () => {
+  if (!state || !state.yourFaction) return alert('你尚未选择势力');
+  if (state.factions[state.yourFaction].submitted) return alert('本回合已提交');
+  if (!myActs.length) return alert('请先添加行动');
+  if (!ws || ws.readyState !== 1) { alert('与服务器连接已断开，正在重连…请稍候再提交'); return; }
+  const ap = apOf(state.yourFaction);
+  if (usedPoints() > ap) return alert(`行动点超限：上限 ${ap} 点，当前已用 ${usedPoints()} 点，请移除部分行动`);
+  // 关键：发送的是快照副本，不能直接传 myActs —— sendMsg 会在未就绪时把它放进 outbox，
+  //   若随后清空 myActs（引用），outbox 里排队的那份也会被清空，重连补发时发出去的是空行动。
+  const payload = myActs.slice();
+  sendMsg({ t: 'action', actions: payload });
+  pendingSubmit = true;
+  document.getElementById('submitBtn').disabled = true;
+  document.getElementById('submitHint').innerHTML = '<span style="color:#8a6d3b;">提交中…等待服务器确认</span>';
+  // 超时兜底：服务端若未在 6s 内确认，解除锁定并提示，避免"点了没反应"的假死
+  setTimeout(() => {
+    if (pendingSubmit) {
+      pendingSubmit = false;
+      renderActions();
+      document.getElementById('submitHint').innerHTML = '<span style="color:#c0392b;">提交未获确认，请重试（若仍失败请刷新页面）</span>';
+    }
+  }, 6000);
+};
+document.getElementById('clearBtn').onclick = () => { myActs = []; renderActions(); };
+
+function renderLog() {
+  const el = document.getElementById('log'); el.innerHTML = '';
+  (state.log || []).forEach(l => { const d = document.createElement('div'); d.textContent = l; el.appendChild(d); });
+  el.scrollTop = el.scrollHeight;
+}
+
+loadSession();   // 恢复上次所在房间（刷新/重连后自动回到房主身份）
+connect();
+</script>
+</body>
+</html>

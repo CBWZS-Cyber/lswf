@@ -135,3 +135,11 @@ func send_wish(text: String) -> void:
 ## 与网页版 index.html 的 `sendMsg({t:'again'})` 同一协议。
 func request_again() -> void:
 	send_msg({"t": "again"})
+
+
+## 调整对手强度：easy=乡勇 / normal=标准 / fierce=凶悍。
+## 与网页版 index.html 的 `sendMsg({t:'ailevel', level})` 同一协议（见 server.js 的 ailevel 分支）。
+## 服务端会校验「只有房主能改」+「开局后不能改」，不满足时回 error 文本；
+## 改成功会广播新快照，之后 `aiLevel` / `aiLevelName` 字段即生效。
+func set_ai_level(level: String) -> void:
+	send_msg({"t": "ailevel", "level": level})

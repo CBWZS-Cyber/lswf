@@ -31,17 +31,21 @@ Node.js + WebSocket 联机，含 LLM「天道」许愿裁决。
 ├── package.json       # 依赖（仅 ws 一个）
 ├── package-lock.json
 ├── public/
-│   ├── index.html     # 前端全部（UI + 地图 + 行动 + 许愿 + 规则）
+│   ├── index.html     # 前端全部（UI + 地图 + 行动 + 许愿 + 规则 + 将领面板）
+│   ├── generals/      # 将领立绘（大图 864×1152 + thumbs/ 卡片缩略图 216×288）
 │   └── download/      # 桌面版下载引导页 + version.json（客户端版本清单）★ 发版脚本自动生成
+├── assets/generals/   # 将领立绘**母版**（1728×2304 出图原图，不进部署包，供重新派生）
 ├── tools/             # 发版工具链（release / oss / version_diff / pack_desktop…）
+│                      #   + make_general_images.py（母版 → 网页/Godot 两套派生图）
 └── godot-client/      # Godot 4 客户端源码（可离线单机运行，与 Web 版共用同一套规则）
     ├── project.godot
     ├── data/          # rulebook.json：规则数值表
+    ├── assets/generals/  # 同一批将领立绘（864×1152，Godot 导入为纹理）
     ├── scenes/        # 场景：主界面、开始菜单
     └── scripts/
         ├── rules/     # 规则实现（行动/战斗/生产/外交/事件/胜利/许愿）
         ├── ai/        # AI 势力决策
-        ├── ui/        # 界面：地图 / 势力 / 战报 / 许愿
+        ├── ui/        # 界面：地图 / 势力 / 战报 / 许愿 / 将领（view_commanders + cmd_modal）
         ├── net_client.gd
         └── offline_session.gd
 ```

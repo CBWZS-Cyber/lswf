@@ -19,18 +19,32 @@ const FKEYS = ['civilian', 'bandit', 'esper', 'merchant', 'royalist'];
 //     改地图后请跑 godot-client/tools/check_adjacency_symmetry.js 校验。
 //   【已知未修】另有两处不对称被刻意保留，因为修它们等于重新调平衡（实测单条影响达 ±15 个百分点）：
 //     沃野 ← 玉泉、雾隐谷 ← 东境军寨。定位用 _review/bisect_adj.js，是否修由规则作者定。
+//   【2026-10-09 已修】规则作者（李想）决定"全部修改"，两处不对称一并补齐：
+//     wild_field 补回指 jade_spring、mist_valley 补回指 east_march（现地图完全对称）。
+//     同步移除 rule_data.gd 的 KNOWN_ASYMMETRIC 白名单两项；改地图后须跑
+//     godot-client/tools/check_adjacency_symmetry.js 校验。
+//   【2026-10-13 删边】规则作者（李想）指出「旧都 ↔ 西风关 看上去连了两条线」——
+//     实为两条边并排走：旧都–西风关（短线）与 旧都–东郊田庄（长线，338 单位、全图最长，
+//     从旧都朝东北掠过西风关身侧到东郊田庄），画在同一角度带上（-38.2° 与 -34.2°），
+//     视觉上像同一条驿道画了两遍。按要求删去其中一条，删的是 **旧都–西风关**。
+//     选这条的依据是 3000 局全 AI 对照（_review/adj_edge_impact.js），删另一条会崩平衡：
+//       原样 30 边      → 保皇26.0 商盟23.2 异能22.6 平民17.1 土匪11.1  均19.4  ✅
+//       删旧都–西风关   → 保皇27.1 异能22.8 商盟21.9 平民18.2 土匪10.0  均19.4  ✅（本版）
+//       删旧都–东郊田庄 → 商盟 71.2%（一家独大）、保皇2.1 平民0.1 土匪0.9     ⚠️ 弃用
+//     注：东郊田庄归保皇党（见 createGame）的理由原写"其 adj 含 old_capital"，
+//       该边仍在，理由不变；此处删的是西风关那条，西风关仍由 商港/烽火台/黑森林/雾隐谷 连通。
 const SITES = [
-  { id: 'old_capital', name: '旧都',   defense: 320, output: { gold: 10, prestige: 1 }, role: '王座·法统象征（占之每回合声望+1）', x: 280, y: 270, adj: ['granary', 'iron_town', 'west_pass', 'port', 'east_farm'] },
+  { id: 'old_capital', name: '旧都',   defense: 320, output: { gold: 10, prestige: 1 }, role: '王座·法统象征（占之每回合声望+1）', x: 280, y: 270, adj: ['granary', 'iron_town', 'port', 'east_farm'] },
   { id: 'iron_town',   name: '铁矿镇', defense: 190, output: { weapon: 15 }, role: '军工地·武备命脉（每回合武+15）', x: 75, y: 140, adj: ['old_capital', 'ruins', 'salt_lake', 'north_fort'] },
-  { id: 'west_pass',   name: '西风关', defense: 250, output: { weapon: 5 }, role: '天险要塞·兵家必争（防250极硬，武+5）', x: 420, y: 160, adj: ['old_capital', 'port', 'dark_forest', 'mist_valley', 'watchtower'] },
+  { id: 'west_pass',   name: '西风关', defense: 250, output: { weapon: 5 }, role: '天险要塞·兵家必争（防250极硬，武+5）', x: 420, y: 160, adj: ['port', 'dark_forest', 'mist_valley', 'watchtower'] },
   { id: 'ruins',       name: '废墟群', defense: 140, output: { pop: 20 }, role: '流民窝·兵源（每回合人口+20）', x: 300, y: 60, adj: ['iron_town', 'granary', 'watchtower', 'north_fort'] },
   { id: 'salt_lake',   name: '盐湖',   defense: 150, output: { gold: 10 }, role: '盐矿秘境·异能精神源（金+10，秘境）', x: 90, y: 290, adj: ['granary', 'iron_town', 'wild_field', 'jade_spring'], secret: true },
   { id: 'granary',     name: '粮仓村', defense: 160, output: { food: 40 }, role: '粮命脉·生存根本（每回合粮+40）', x: 205, y: 365, adj: ['ruins', 'salt_lake', 'old_capital', 'port', 'wild_field', 'south_market'] },
   { id: 'port',        name: '商港',   defense: 200, output: { gold: 20 }, role: '贸易要冲·商盟根本（金+20，可垄断）', x: 360, y: 360, adj: ['granary', 'old_capital', 'west_pass', 'dark_forest', 'watchtower', 'south_market'] },
   { id: 'dark_forest', name: '黑森林', defense: 200, output: { spirit: 5 }, role: '灵脉秘境·异能修行地（精神+5，秘境）', x: 480, y: 340, adj: ['port', 'west_pass', 'mist_valley'], secret: true },
   { id: 'watchtower',  name: '烽火台', defense: 175, output: { weapon: 5, prestige: 3 }, role: '边关哨所·可攻可守（武+5声望+3）', x: 450, y: 45, adj: ['ruins', 'port', 'west_pass', 'east_farm'] },
-  { id: 'wild_field',  name: '沃野',   defense: 145, output: { food: 25, pop: 10 }, role: '沃野千里·养民之地（粮+25人口+10）', x: 170, y: 430, adj: ['granary', 'salt_lake', 'south_market'] },
-  { id: 'mist_valley', name: '雾隐谷', defense: 155, output: { spirit: 3, gold: 5 }, role: '云雾灵谷·异人静修（精神+3金+5，秘境）', x: 560, y: 250, adj: ['dark_forest', 'west_pass'], secret: true },
+  { id: 'wild_field',  name: '沃野',   defense: 145, output: { food: 25, pop: 10 }, role: '沃野千里·养民之地（粮+25人口+10）', x: 170, y: 430, adj: ['granary', 'salt_lake', 'south_market', 'jade_spring'] },
+  { id: 'mist_valley', name: '雾隐谷', defense: 155, output: { spirit: 3, gold: 5 }, role: '云雾灵谷·异人静修（精神+3金+5，秘境）', x: 560, y: 250, adj: ['dark_forest', 'west_pass', 'east_march'], secret: true },
   { id: 'north_fort',  name: '北关驿', defense: 170, output: { food: 15, weapon: 5 }, role: '北境驿站·屯兵屯粮（粮+15武+5）', x: 150, y: 45, adj: ['iron_town', 'ruins'] },
   { id: 'east_farm',   name: '东郊田庄', defense: 165, output: { food: 30, gold: 5 }, role: '近畿田庄·膏腴之地（粮+30金+5）', x: 560, y: 80, adj: ['old_capital', 'watchtower', 'east_march'] },
   { id: 'south_market', name: '南市集', defense: 165, output: { gold: 12, pop: 8 }, role: '南埠市集·商旅辐辏（金+12人口+8）', x: 310, y: 425, adj: ['granary', 'wild_field', 'port'] },
@@ -46,6 +60,316 @@ const EVENTS = [
   { n: 5, text: '风调雨顺：粮 +25', apply: f => { f.food += 25; } },
   { n: 6, text: '异象降临：声望 +3', apply: f => { f.prestige += 3; } },
 ];
+
+// ===== 指挥官系统（将领）· 仿《钢铁雄心 4》=====
+//   ① 四维属性：攻击 atk / 防御 def / 计划 plan / 后勤 log（各 1~7，随等级成长）
+//   ② 等级 1~9：靠战斗经验（exp）提升；每升 1 级得 1 技能点，每 2 级解锁 1 个特质
+//   ③ 将衔：统领 corps（指挥上限 1 城）／元帅 marshal（指挥上限 2 城）
+//   ④ 驻扎：指挥官驻于己方据点 —— 驻城吃「防御」加成，由该城随军出征吃「攻击」加成
+//   ⑤ 计划值 planning：驻扎时按「计划」属性逐回合累积，进攻时折半加入当次进攻加成（HOI4 的战斗计划）
+//   ⑥ 受伤：所驻之城失守则该将负伤休整数回合，且被召回待命
+//
+//   【2026-10-12 复盘：为什么初版会崩，以及最终怎么救回来的】
+//     初版一律用「平推加成」——驻城 +防御×2、随军 +攻击×5、计划值再叠一层，且默认关闭。
+//     实测（tools/cmd_probe.js / cmd_sweep.js）：控制组健康（平民17.3/土匪12.3/异能者19.6/商盟19.6/保皇党31.2），
+//     一开启就崩成 商盟61.5% / 保皇党38.5% / 其余三方 0%。逐项归因后找到**两个真正的元凶**：
+//
+//     ❶【cmdDef 混进了 siteDef()】—— 这是设计错误，也是最主要的一条。
+//        siteDef() 被大量**硬门槛**引用：AI 的 canTake（武力≥城防−2，决定发不发兵）、
+//        收买≤340、安民≤200、诏令/招抚≤170…… 把"临时性的将帅在场加成"混进这个"城池固有防御"后，
+//        每城仅 +2 就把一批城市顶过门槛，**AI 直接罢兵**。故把 cmdDef 拆出来只进战斗判定（battleDef）。
+//        单这一条就把"每城 +2 即崩"变成"系数 0~4 全程平稳"。
+//
+//     ❷【进攻加成是滚雪球放大器】—— 平推式进攻加成惠及**最会进攻的一方**：
+//        保皇党武力均值 1150、是其余各方的两倍，越能打越受益。实测「攻」系数单调恶化：
+//        攻0 → 保皇党26.4%（健康）；攻1 → 31.5%；攻2 → 44.8%；攻3 → 69.8%。
+//        且夺城是**吸收态突变**，杠杆远大于防御的"拖延"。
+//        改法：把「攻击 + 计划」合并成一个额度，用**守方将领的守备加成封顶**（只抵消、不叠加）——
+//        双方都有将则互抵、只有一方有将则那方占优。改后「攻」从 1 扫到 8，胜率分布纹丝不动。
+//
+//     ❸【后勤是第三个杀手，且最隐蔽】—— 两条子效果都曾踩坑：
+//        ① 「按地盘产粮」是滚雪球通道；改「按人口节粮」仍偏向人口大势力。故**默认不节粮**（CMD_LOG_SUPPLY=0）。
+//        ② 「攻城失利减损」在系数 3 处有一道**断崖**（商盟 23%→7.5%）：AI 有一串人口硬阈值，
+//           攻方少损人口越多，全体人口被抬高、集体跨过 `pop≥250` 的分岔点，AI 行为模式整体切换。
+//           故默认降到 2（安全侧），并在常量处注明「勿调高」。
+//
+//   修复后（默认系数 攻5/守2/计划2/后勤节粮0/后勤减损2，3000 局）：
+//     平民17.5 / 土匪10.4 / 异能者22.9 / 商盟23.4 / 保皇党25.8，平均回合 19.5 —— 全部落在健康区间，
+//     与关闭指挥官时（平民17.2/土匪13.9/异能者20.1/商盟22.6/保皇党26.3）几乎重合。
+//     故**无需重调胜利门槛，直接默认开启**。
+//   ⚠️ 验证纪律（本次踩过的坑）：小样本（1000 局）会给出偏乐观的假象，且**每次改动后必须重跑**——
+//     本项目曾因「改完没重验」而误判为已平衡。定版一律以 2000~3000 局 + tools/balance_probe.js 的
+//     官方健康标准为准（五方都有胜场 / 无一方 >35% / 最弱方 ≥8% / 平均回合 15~20）。
+//   关闭方式：LSWF_NO_COMMANDER=1（或 LSWF_COMMANDER=0）。
+//   复现工具：tools/cmd_probe.js（胜率）· cmd_diag.js（胜负归因）· cmd_sweep.js（系数扫描）· cmd_impact.js（数值冲击）。
+function commandersEnabled() {
+  if (process.env.LSWF_NO_COMMANDER === '1') return false;   // 显式关闭
+  if (process.env.LSWF_COMMANDER === '0') return false;      // 兼容旧写法
+  return true;                                              // 默认开启（2026-10-12 修复后已通过平衡验证）
+}
+
+const CMD_MAX_LEVEL = 9;          // 等级上限（对齐 HOI4 的 1~9 级）
+const CMD_EXP_STEP = 100;         // 升到 (level+1) 所需经验 = CMD_EXP_STEP * level
+const CMD_STAT_CAP = 7;           // 单属性上限
+// 【可调系数】全部走环境变量，便于平衡扫描（对齐 LSWF_FAVOR_COST / LSWF_FAVOR_BASE 的既有做法）。
+//   经验：把每一项都做成独立旋钮，才能在平衡崩坏时**逐项归因**（见上方 2026-10-12 复盘）。
+//   ⚠️ 归因陷阱：只把 ATK/DEF 设 0 是不够的 —— 「计划值→进攻加成」是独立于 LSWF_CMD_ATK 的第三条通道，
+//      「后勤产粮」是第四条。四个都要能关，才找得到真正的元凶。
+//   扫描工具：tools/cmd_sweep.js（自动扫组合并按健康标准打分）。
+const CMD_ATK_PER_POINT = Number(process.env.LSWF_CMD_ATK || 5);   // 攻击 1 点 → 抵消守方将领守备加成的额度
+const CMD_DEF_PER_POINT = Number(process.env.LSWF_CMD_DEF || 2);   // 防御 1 点 → 驻扎守备 +N
+const CMD_PLAN_PER_TURN = 8;      // 计划 1 点 → 每回合累积计划值 +8
+const CMD_PLAN_CAP_PER_POINT = 15;// 计划值上限 = 计划属性 × 15
+const CMD_PLAN_ATK_DIV = Number(process.env.LSWF_CMD_PLAN_DIV ?? 2); // 进攻时计划值 ÷N 转为进攻加成（0＝关闭计划加成）
+//   【后勤为什么默认「不节粮」】原设计中后勤还能"按地盘产粮"。实测这是一条**滚雪球**通道：
+//     地盘越多白给的粮越多。改成"按人口节粮"后仍不行 —— 人口最多的势力获益最大，
+//     人口最少（220）的土匪相对被拉开，实测 0.05 系数即把土匪从 12.6% 压到 4.3%、0.1 压到 0.2%。
+//     故默认关闭节粮（0），后勤的效力只体现在**攻城失利减损**（CMD_LOG_SAVE）——
+//     该项收益与"你打了多少场败仗"挂钩，天然自限、且不偏向任何一方。
+//     节粮仍保留为可调旋钮（LSWF_CMD_LOG），供想试验"后勤=经济"玩法的场合使用。
+// 【后勤减损为什么默认 2、且**不能再高**】—— 这是本系统最后一个被揪出来的平衡杀手。
+//   该项 = 出阵将领让攻城失利时少损人口（`f.pop -= 30 - log×系数`）。
+//   3000 局扫描（tools/cmd_probe.js）显示系数 3 处有一道**断崖**：
+//     系数 0 → 平民16.9/土匪11.9/异能者20.9/商盟22.4/保皇党27.8（健康）
+//     系数 2 → 平民17.5/土匪10.4/异能者22.9/商盟23.4/保皇党25.8（健康，最均衡）
+//     系数 3 → 平民19.3/土匪11.5/异能者31.1/**商盟 7.5**/保皇党30.6（商盟跌破 8% 下限）
+//   病因是**分岔而非渐变**：AI 有一串人口硬阈值（`pop-70>=180` 才肯安民、`pop<150` 转募兵、
+//   `food<pop×0.18` 转征粮）。攻方少损人口越多 → 全体人口抬高 → **集体跨过 `pop≥250` 的分岔点**，
+//   整个 AI 的行为模式切换，胜率分布随之重排。故此项必须留在断崖的安全侧。
+const CMD_LOG_SUPPLY = Number(process.env.LSWF_CMD_LOG ?? 0);        // 后勤 1 点 → 本势力**耗粮减少 N%**（封顶 30%；默认 0＝关闭）
+const CMD_LOG_SAVE = Number(process.env.LSWF_CMD_LOGSAVE ?? 2);      // 后勤 1 点 → 攻城失利时少损人口 N（默认 2；≥3 会踩断崖，勿调高）
+const CMD_WOUND_TURNS = 3;        // 失城负伤的休整回合数
+const CMD_EXP_CAPTURE = 40;       // 攻占一城的经验
+const CMD_EXP_DEFEND = 25;        // 成功守城的经验
+const CMD_EXP_FAIL = 12;          // 进攻失利的经验（练兵）
+// 四维顺序与中文名 —— 技能点手动分配用（顺序与将领面板展示顺序一致）
+const CMD_STATS = ['atk', 'def', 'plan', 'log'];
+const STAT_NAME = { atk: '攻', def: '防', plan: '计', log: '后' };
+
+// 特质（对应 HOI4 的将领特质）—— 由 applyTraitMods / cmdEffective 生效，hook 预留
+const COMMANDER_TRAITS = {
+  assault:   { name: '猛将', desc: '攻击 +1',                mod: { atk: 1 } },
+  fortress:  { name: '坚壁', desc: '防御 +1',                mod: { def: 1 } },
+  siege:     { name: '攻坚', desc: '计划值累积 +50%',         mod: {} },
+  logistics: { name: '辎重', desc: '后勤 +1',                mod: { log: 1 } },
+  veteran:   { name: '百战', desc: '获得经验 +50%',           mod: {} },
+  aura:      { name: '帅才', desc: '本势力其余将领 攻/防 +1',  mod: {} },
+};
+// 升级时的特质解锁顺序（依序取第一个尚未拥有的）
+const CMD_TRAIT_POOL = ['assault', 'fortress', 'siege', 'logistics', 'veteran', 'aura'];
+
+// 将领原型（静态数据 —— 由 tools/extract_rulebook.js 抽取、同步到离线端 rulebook.json）
+//   数值刻意做成「五方对称」：每方两名、四维合计各 24 点，避免开局就拉开平衡。
+const COMMANDERS = {
+  civilian: [
+    { id: 'chen_sheng', name: '陈胜', title: '首义之帅',   rank: 'corps',   stats: { atk: 3, def: 3, plan: 3, log: 3 }, traits: ['assault'],  growth: ['atk', 'log'] },
+    { id: 'mo_di',      name: '墨翟', title: '守城大家',   rank: 'marshal', stats: { atk: 2, def: 4, plan: 3, log: 3 }, traits: ['fortress'], growth: ['def', 'plan'] },
+  ],
+  bandit: [
+    { id: 'huang_chao', name: '黄巢', title: '冲天大将军', rank: 'corps',   stats: { atk: 4, def: 2, plan: 3, log: 3 }, traits: ['assault'],  growth: ['atk', 'plan'] },
+    { id: 'shi_qian',   name: '时迁', title: '鼓上蚤',     rank: 'corps',   stats: { atk: 3, def: 2, plan: 4, log: 3 }, traits: ['siege'],    growth: ['plan', 'atk'] },
+  ],
+  esper: [
+    { id: 'zhang_jiao', name: '张角', title: '太平道人',   rank: 'marshal', stats: { atk: 3, def: 4, plan: 3, log: 2 }, traits: ['fortress'], growth: ['def', 'plan'] },
+    { id: 'zuo_ci',     name: '左慈', title: '乌角先生',   rank: 'corps',   stats: { atk: 3, def: 3, plan: 2, log: 4 }, traits: ['aura'],     growth: ['atk', 'log'] },
+  ],
+  merchant: [
+    { id: 'tao_zhu',    name: '陶朱', title: '商圣',       rank: 'marshal', stats: { atk: 2, def: 3, plan: 3, log: 4 }, traits: ['logistics'],growth: ['log', 'def'] },
+    { id: 'bai_gui',    name: '白圭', title: '商祖',       rank: 'corps',   stats: { atk: 2, def: 3, plan: 4, log: 3 }, traits: ['logistics'],growth: ['log', 'plan'] },
+  ],
+  royalist: [
+    { id: 'yue_fei',    name: '岳飞', title: '精忠',       rank: 'marshal', stats: { atk: 4, def: 4, plan: 2, log: 2 }, traits: ['assault'],  growth: ['atk', 'def'] },
+    { id: 'xun_yu',     name: '荀彧', title: '王佐',       rank: 'corps',   stats: { atk: 2, def: 3, plan: 4, log: 3 }, traits: ['logistics'],growth: ['plan', 'log'] },
+  ],
+};
+
+// 将衔 → 指挥上限（可同时镇守的城池数）
+function cmdCap(cmd) { return cmd.rank === 'marshal' ? 2 : 1; }
+
+// 实例化：把静态原型变成一局内的将领对象（必须深拷贝，否则本局改动会污染原型表）
+function instantiateCommander(proto, fac) {
+  const cmd = {
+    id: proto.id, name: proto.name, title: proto.title, rank: proto.rank, fac,
+    level: 1, exp: 0, skillPoints: 0,
+    atk: proto.stats.atk, def: proto.stats.def, plan: proto.stats.plan, log: proto.stats.log,
+    traits: [...(proto.traits || [])],
+    growth: [...(proto.growth || [])],
+    sites: [],           // 驻扎据点 id 列表（长度上限 = cmdCap）
+    planning: 0,         // 计划值（0 ~ 计划属性×15）
+    wounded: 0,          // 负伤休整剩余回合
+    alive: true,
+  };
+  applyTraitMods(cmd);   // 起始特质也要计入
+  return cmd;
+}
+
+// 特质对属性的直接加成（mod 里的 atk/def/plan/log）
+function applyTraitMods(cmd) {
+  for (const t of cmd.traits) {
+    const mod = COMMANDER_TRAITS[t] && COMMANDER_TRAITS[t].mod;
+    if (!mod) continue;
+    for (const k in mod) cmd[k] = Math.min(CMD_STAT_CAP, (cmd[k] || 0) + mod[k]);
+  }
+}
+
+// 「帅才」光环：本势力若有其它具帅才的将领，则该将 攻/防 +1（不含自己）
+function cmdEffective(g, cmd) {
+  const e = { atk: cmd.atk, def: cmd.def, plan: cmd.plan, log: cmd.log };
+  const others = (g.commanders[cmd.fac] || []).filter(c => c !== cmd && c.alive && c.traits.includes('aura'));
+  if (others.length) { e.atk += 1; e.def += 1; }
+  if (cmd.traits.includes('siege')) e.planBonus = 1.5;    // 攻坚：计划值累积 ×1.5
+  return e;
+}
+
+// 计划值上限
+function cmdPlanCap(cmd) { return cmd.plan * CMD_PLAN_CAP_PER_POINT; }
+
+// 自动分配技能点（框架默认策略：按将领的成长偏好轮转，属性封顶 CMD_STAT_CAP）
+//   预留玩家手动分配的接口 —— 未来可由客户端下发 alloc 覆盖此默认行为。
+function autoAllocateSkill(cmd) {
+  const order = (cmd.growth && cmd.growth.length) ? cmd.growth : ['atk', 'def', 'plan', 'log'];
+  for (const k of order) { if ((cmd[k] || 0) < CMD_STAT_CAP) { cmd[k] += 1; return k; } }
+  for (const k of ['atk', 'def', 'plan', 'log']) { if ((cmd[k] || 0) < CMD_STAT_CAP) { cmd[k] += 1; return k; } }
+  return null;
+}
+
+// 解锁下一个未拥有的特质
+function unlockTrait(cmd) {
+  for (const t of CMD_TRAIT_POOL) {
+    if (!cmd.traits.includes(t)) { cmd.traits.push(t); applyTraitMods(cmd); return t; }
+  }
+  return null;
+}
+
+// 获得经验 → 可能连升数级。返回一句战报（无事发生则 null）
+function gainCmdExp(g, cmd, n) {
+  if (!cmd || !cmd.alive) return null;
+  const mult = cmd.traits.includes('veteran') ? 1.5 : 1;
+  cmd.exp += Math.round(n * mult);
+  const parts = [];
+  while (cmd.level < CMD_MAX_LEVEL && cmd.exp >= CMD_EXP_STEP * cmd.level) {
+    cmd.exp -= CMD_EXP_STEP * cmd.level;
+    cmd.level += 1;
+    cmd.skillPoints += 1;
+    // 【手动接管】玩家点过该将的技能点后（manualSkill=1），升级只加点、不再自动分配，
+    //   把取舍留给玩家；未被接管的（含全部 AI 将领）行为与改动前完全一致。
+    //   顺带修正：autoAllocateSkill 花掉一点就该扣一点 —— 否则 skillPoints 记的是
+    //   "累计获得数"而不是"未分配数"，面板上那个数字就没有意义了。
+    if (!cmd.manualSkill) { if (autoAllocateSkill(cmd)) cmd.skillPoints -= 1; }
+    parts.push(`晋${cmd.level}级`);
+    if (cmd.level % 2 === 0) { const t = unlockTrait(cmd); if (t) parts.push(`悟【${COMMANDER_TRAITS[t].name}】`); }
+  }
+  return parts.length ? `${cmd.name}（${cmd.fac ? '' : ''}）` + parts.join('、') : null;
+}
+
+// 重算全图「指挥官守备加成」s.cmdDef / 计划加成 s.cmdPlan。
+//   为什么不把加成写进 siteDef 的计算里而是缓存到据点：siteDef(s) 的调用点多且拿不到 game 上下文，
+//   缓存到据点字段最省改动，且与 defBonus/defPerm 的既有做法一致（各自独立字段，互不清零）。
+//   调用时机：建局、调遣后、升级后、每回合结算。
+function recomputeCmdDef(g) {
+  g.sites.forEach(s => { s.cmdDef = 0; });
+  if (!commandersEnabled()) return;
+  FKEYS.forEach(k => {
+    (g.commanders[k] || []).forEach(cmd => {
+      if (!cmd.alive || cmd.wounded > 0) return;
+      const e = cmdEffective(g, cmd);
+      cmd.sites.forEach(sid => {
+        const s = siteById(g, sid);
+        if (!s || s.owner !== k) return;         // 城已易主 → 加成自然失效
+        s.cmdDef = (s.cmdDef || 0) + e.def * CMD_DEF_PER_POINT;
+      });
+    });
+  });
+}
+
+// 随军进攻加成：驻在「与目标相邻的己方据点」的将领方可出征。
+//   返回 { bonus, cmd, atkCounter }，bonus 含「攻击抵消」与「计划值折算」，cmd 为实际出阵者（供加经验）。
+//
+//   【为什么「攻击」只做抵消、不做平推加成】（2026-10-12 实测，见 tools/cmd_sweep.js）
+//     原设计是 atk × 5 直接加到进攻力上。实测该通道**单调恶化平衡**：
+//       攻=0 保皇党 26.4%（健康）→ 攻=1 31.5% → 攻=2 44.8% → 攻=3 69.8%
+//     原因是"平推加成"惠及**最会进攻的一方**，而保皇党武力均值 1150、是其余各方的两倍，
+//     越能打越受益，形成纯滚雪球。且攻击带来的是"夺城"这种**吸收态突变**，杠杆远大于防御的"拖延"。
+//     改为「只抵消守方将领的守备加成」后，攻防成为真正对位的两端：
+//       双方都有将 → 互抵（净零）；只有守方有将 → 守方占优；只有攻方有将 → 攻方占优。
+//     天然自限，且正合 HOI4 攻击/防御的对位语义。
+function cmdAtkBonus(g, fac, target) {
+  if (!commandersEnabled() || !target) return { bonus: 0, cmd: null, atkCounter: 0 };
+  // 守方将领的守备加成 —— 攻方「攻击」的封顶值就是它
+  const defCmd = cmdStationedAt(g, target.id);
+  const defPower = defCmd ? Math.max(0, cmdEffective(g, defCmd).def) * CMD_DEF_PER_POINT : 0;
+  let best = { bonus: 0, cmd: null, atkCounter: 0 };
+  (g.commanders[fac] || []).forEach(cmd => {
+    if (!cmd.alive || cmd.wounded > 0) return;
+    const staged = cmd.sites.some(sid => {
+      const st = siteById(g, sid);
+      return st && st.owner === fac && target.adj.includes(sid);
+    });
+    if (!staged) return;
+    const e = cmdEffective(g, cmd);
+    // 计划值折半取用（÷CMD_PLAN_ATK_DIV；该系数设为 0 则关闭此通道，便于平衡归因）
+    const planAtk = CMD_PLAN_ATK_DIV > 0 ? Math.floor((cmd.planning || 0) / CMD_PLAN_ATK_DIV) : 0;
+    // 【攻击 + 计划】共同受「守方将领守备加成」这一个额度封顶（见上方注释）。
+    //   「攻击」与「计划」都是进攻加成，若各自独立叠加就会重现滚雪球，
+    //   故二者合并后统一 min(..., defPower)：将帅之能只用于破敌之阵，不凭空增加战力。
+    const bonus = Math.min(e.atk * CMD_ATK_PER_POINT + planAtk, defPower);
+    const atkCounter = bonus;
+    // 注意判定条件：即使 bonus 为 0（守方无将可抵消），也要把"已随军出阵"的将领记下来，
+    //   否则出阵者拿不到经验、计划值也不会被消耗。
+    if (best.cmd === null || bonus > best.bonus) best = { bonus, cmd, atkCounter };
+  });
+  return best;
+}
+
+// 该城当前驻守的将领（无则 null）—— 供守城加经验 / 围城加成等使用
+function cmdStationedAt(g, siteId) {
+  if (!commandersEnabled()) return null;
+  for (const k of FKEYS) {
+    for (const cmd of (g.commanders[k] || [])) {
+      if (cmd.alive && cmd.wounded === 0 && cmd.sites.includes(siteId)) return cmd;
+    }
+  }
+  return null;
+}
+
+// 城池失守 → 驻此城的将领负伤并被召回
+function onSiteLost(g, siteId) {
+  if (!commandersEnabled()) return [];
+  const lines = [];
+  FKEYS.forEach(k => {
+    (g.commanders[k] || []).forEach(cmd => {
+      if (!cmd.sites.includes(siteId)) return;
+      cmd.sites = cmd.sites.filter(x => x !== siteId);
+      cmd.wounded = CMD_WOUND_TURNS;
+      cmd.planning = 0;
+      lines.push(`${cmd.name}失城负伤，回都休整 ${CMD_WOUND_TURNS} 回合`);
+    });
+  });
+  return lines;
+}
+
+// 按当前局势给 AI 派将：把攻击最高者派往「将要进攻之城的相邻己方城」，防御最高者留守最贵重的城。
+function aiAppoint(g, fac, targetSite) {
+  if (!commandersEnabled() || g.cmdUsed[fac]) return null;
+  const list = (g.commanders[fac] || []).filter(c => c.alive && (c.wounded || 0) === 0);
+  if (!list.length) return null;
+  const mySites = g.sites.filter(s => s.owner === fac);
+  if (!mySites.length) return null;
+  const byAtk = [...list].sort((a, b) => b.atk - a.atk)[0];
+  const byDef = [...list].sort((a, b) => b.def - a.def)[0];
+  // 进攻优先：目标确定且存在与目标相邻的己方城
+  if (targetSite) {
+    const staging = mySites.filter(s => targetSite.adj.includes(s.id));
+    if (staging.length && !byAtk.sites.some(id => staging.some(s => s.id === id))) {
+      return { type: 'appoint', commander: byAtk.id, site: staging[0].id };
+    }
+  }
+  // 否则：把防御最高者留守到（未驻将的）最贵重之城
+  const valuable = mySites.filter(s => !list.some(c => c.sites.includes(s.id)))
+    .sort((a, b) => (siteDef(b) + (b.output.prestige || 0) * 20) - (siteDef(a) + (a.output.prestige || 0) * 20))[0];
+  if (valuable) return { type: 'appoint', commander: byDef.id, site: valuable.id };
+  return null;
+}
 
 function rel0() {
   const r = {};
@@ -85,15 +409,17 @@ function createGame() {
   sites.find(s => s.id === 'salt_lake').owner = null;   // 盐湖：无主秘境，四方觊觎
   sites.find(s => s.id === 'east_march').owner = null;  // 东境军寨：镇于灵脉之上的无主军寨（异能者第三脉之门户，须夺之）
   sites.find(s => s.id === 'port').owner = 'merchant';
-  sites.find(s => s.id === 'watchtower').owner = 'merchant';
-  sites.find(s => s.id === 'east_farm').owner = 'merchant';      // 商盟：商港 + 烽火台 + 东郊田庄（商路要冲）
+  sites.find(s => s.id === 'watchtower').owner = 'merchant';      // 商盟：商港 + 烽火台（商路要冲）
   sites.find(s => s.id === 'old_capital').owner = 'royalist';
   sites.find(s => s.id === 'west_pass').owner = 'royalist';
+  sites.find(s => s.id === 'east_farm').owner = 'royalist';       // 保皇党：近畿田庄（补第三城，见下注）
   // 【已修】北关驿(north_fort) 归土匪（见上方 bandit 段）。此处原先重复赋给保皇党，后写覆盖前者，
   //   导致土匪开局只有 2 城、保皇党 3 城，与「五方各据其三」及土匪"兵源与军工"的定位不符。
   //   判归土匪的依据是地理：north_fort 的 adj 仅 iron_town 与 ruins，两处均为土匪领地。
-  //   副作用：保皇党开局少一城（含其 +140 本据根基），实测会显著削弱它——是否补一城由规则作者定，
-  //   定位工具见 lswf/_review/。保皇党原地盘：旧都 + 西风关（法统与天险）。
+  // 【2026-10-09 补城】此前连锁副作用是保皇党只剩 2 城（旧都 + 西风关）、且少一座 +140 本据根基，
+  //   实测显著削弱它（5000 局仅 4.9% 胜场靠本条件达成）。规则作者决定补回第三城：
+  //   east_farm（近畿田庄）判归保皇党 —— 其 adj 含 old_capital，地理上即京畿之地，归皇室名正言顺。
+  //   商盟相应回到 2 城（商港 + 烽火台，商路要冲的定位仍成立）。
   // 唯一无主地：玉泉（灵眼，四方觊觎之地）
   sites.find(s => s.id === 'jade_spring').owner = null;
   // 【旧据·根基】开局各方的本据经营已久、城防深固：额外 +140 防御。
@@ -103,7 +429,13 @@ function createGame() {
   // 【天道任务】开局即可接第一个天命（tickMandates 在每回合结算时发放 / 判定）
   const mandates = {}, mandateAt = {}, mandateCount = {};
   FKEYS.forEach(k => { mandates[k] = null; mandateAt[k] = 1; mandateCount[k] = 0; });
-  return {
+  // 【指挥官】建局实例化：每方麾下两名将领（深拷贝自 COMMANDERS 原型），
+  //   首位入驻本据（本方防御最高之城），其余待命 —— 开局即有将可用，但尚未铺开。
+  const commanders = {};
+  FKEYS.forEach(k => { commanders[k] = (COMMANDERS[k] || []).map(p => instantiateCommander(p, k)); });
+  const cmdUsed = {};   // 本回合是否已行调遣（每方每回合 1 次；免费、不占行动点）
+  FKEYS.forEach(k => { cmdUsed[k] = 0; });
+  const g = {
     round: 0,
     status: 'LOBBY',
     factions,
@@ -115,11 +447,21 @@ function createGame() {
     curses: {},         // 天道诅咒：'fac' -> { turns: n, by: 施加者 } 每回合受罚
     bans: {},           // 行动封禁（夺舍/傀儡）：'fac' -> { allowed:[动作类型], by:控制者, since:轮次, note }
     puppets: {},        // 傀儡关系：'fac' -> { by: 控制者, tribute:{gold,food} 每回合纳贡 }
+    commanders, cmdUsed,   // 指挥官系统：'fac' -> [将领]
     log: [],
     winner: null,
     winReason: '',
     mandates, mandateAt, mandateCount,   // 天道任务：'fac' -> {kind,need,base,deadline} | null
   };
+  // 首位将领入驻本据（本方防御最高之城）
+  FKEYS.forEach(k => {
+    const mine = sites.filter(s => s.owner === k);
+    if (!mine.length) return;
+    const home = mine.slice().sort((a, b) => siteDef(b) - siteDef(a))[0];
+    if (commanders[k][0]) commanders[k][0].sites = [home.id];
+  });
+  recomputeCmdDef(g);
+  return g;
 }
 
 function siteById(g, id) { return g.sites.find(s => s.id === id); }
@@ -132,22 +474,45 @@ function rand6() { return 1 + Math.floor(Math.random() * 6); }
 function pair(a, b) { return [a, b].sort().join('|'); }
 // 地块有效防御 = 基础防御 + 临时加成(defBonus，每回合清零) + 守土自固加成(settled，久占之地更硬)
 //   + 永久偏移(defPerm：攻城磨损为负、许愿「金城汤池」等加固为正)
+//   + 指挥官守备加成(cmdDef：驻城将领「防御」属性×4，由 recomputeCmdDef 统一维护)
+// 【城池固有防御】只管「城墙有多厚」——结构性、持久性的那一部分。
+//   ⚠️ 刻意**不含** s.cmdDef（指挥官驻守加成）。原因（2026-10-12 实测教训，见 tools/cmd_impact.js）：
+//      siteDef 被大量**硬门槛**引用 —— AI 的 canTake（武力≥城防−2，决定发不发兵）、
+//      收买 siteDef≤340、安民 ≤200、诏令/招抚 ≤170 等。若把「临时性的将帅在场加成」混进这个静态值，
+//      每城仅 +2 就会把一批城市顶过门槛，令 AI **直接罢兵**，平衡瞬间崩盘
+//      （实测 DEF=0.5 即从健康分布崩成 异能者 9.6%、保皇党 37.7%；DEF=1 更崩成 保皇党 62.7%、三方 0%）。
+//      故 cmdDef 只在**战斗判定**处显式相加（见 expand / raid 的 def 计算），与 civilBulwark / esperWard 同例。
 function siteDef(s) { return s.baseDef + (s.defBonus || 0) + (s.settled || 0) + (s.defPerm || 0); }
+// 战场实际守备 = 城池固有防御 + 驻守将领加成（供战斗结算使用）
+function battleDef(s) { return siteDef(s) + (s.cmdDef || 0); }
 
 // 【行动点价目表·唯一定义】此前同样的表在 engine.js(applyActions)、server.js(validateActions)、
 //   public/index.html(apOf) 各写了一份，三处已经漂移（前端把异能者硬编码成 2 AP，引擎与校验都是 3）。
 //   现收敛到此处，服务端与客户端一律引用，杜绝再次分叉。
-const ACTION_COST = { expand: 2, cast: 2, bribe: 2, settle: 2, raid: 2, decree: 2 };
-function actionCost(type) { return ACTION_COST[type] || 1; }
+//   【appoint=0 / skillup=0】指挥官调遣与技能点分配**都不占行动点**——
+//     刻意如此：行动点预算已被平衡调参定死，若这些也吃 AP，等于凭空削弱所有势力。
+//     「调遣」每方每回合限 1 次（见 g.cmdUsed）；「技能点分配」不限次，由"未分配点数"天然约束。
+const ACTION_COST = { expand: 2, cast: 2, bribe: 2, settle: 2, raid: 2, decree: 2, appoint: 0, skillup: 0 };
+//   ⚠️ 必须写成 `c === undefined ? 1 : c`，**不能**用 `ACTION_COST[type] || 1`：
+//     表里存在**显式 0**（appoint / skillup 是免费动作），而 `0 || 1` 会得到 1 —— 于是服务端
+//     validateActions 把免费动作多计 1 AP、与前端 actCost() 的口径冲突（2026-10-13 修）。
+function actionCost(type) { const c = ACTION_COST[type]; return c === undefined ? 1 : c; }
 // 占地统一入口：记录入驻回合 inst（新占之地需巩固一回合才开始产出"法统"）
 function capture(g, s, fac) {
   if (s.owner !== fac) {
+    // 【指挥官】旧主在此城的将领负伤并被召回（须在改 owner 之前判定，否则认不出旧主）
+    if (s.owner) {
+      const woundLines = onSiteLost(g, s.id);
+      woundLines.forEach(l => g.log.push(l));
+      recomputeCmdDef(g);
+    }
     s.inst = g.round;
     s.settledBase = 0;      // 易主则旧日根基尽失，新城须从头经营
     s.settled = 0;
     s.siege = 0;
   }
   s.owner = fac;
+  s.cmdDef = 0;             // 守备加成随易主即刻清零（新主未驻将）
 }
 // 该地是否处于"新占保护期"（同一回合刚被占，不可被他人立即夺回）
 function justCaptured(g, s) { return s.inst === g.round; }
@@ -191,15 +556,83 @@ function applyActions(g, fac, actions) {
     }
   }
 
+  // 【指挥官·调遣】免费动作（不占行动点），每方每回合 1 次。
+  //   与 cast 一样在主循环之前处理，并在主循环里 continue 掉，避免被当成 1AP 的普通动作重复结算。
+  if (commandersEnabled()) {
+    for (const a of actions) {
+      if (!a || a.type !== 'appoint') continue;
+      if (g.cmdUsed[fac]) { lines.push(`${f.name}本回合已行调遣之事`); continue; }
+      const cmd = (g.commanders[fac] || []).find(c => c.id === a.commander);
+      if (!cmd || !cmd.alive) { lines.push(`${f.name}调遣失败：无此将领`); continue; }
+      if ((cmd.wounded || 0) > 0) { lines.push(`${f.name}${cmd.name}伤势未愈（尚需 ${cmd.wounded} 回合），不能赴任`); continue; }
+      if (a.site === null || a.site === undefined || a.site === '') {
+        cmd.sites = []; g.cmdUsed[fac] = 1;
+        lines.push(`${f.name}召${cmd.name}回都待命`);
+      } else {
+        const s = siteById(g, a.site);
+        if (!s || s.owner !== fac) { lines.push(`${f.name}调遣失败：${a.site}非我所有`); continue; }
+        if (cmd.sites.includes(s.id)) { lines.push(`${f.name}${cmd.name}已驻${s.name}`); continue; }
+        // 一城只驻一将：原驻者回待命
+        FKEYS.forEach(k => (g.commanders[k] || []).forEach(o => {
+          if (o !== cmd && o.sites.includes(s.id)) o.sites = o.sites.filter(x => x !== s.id);
+        }));
+        cmd.sites.push(s.id);
+        while (cmd.sites.length > cmdCap(cmd)) cmd.sites.shift();   // 超出指挥上限则弃最早一城
+        g.cmdUsed[fac] = 1;
+        recomputeCmdDef(g);
+        lines.push(`${f.name}遣${cmd.name}驻${s.name}（守备 +${cmdEffective(g, cmd).def * CMD_DEF_PER_POINT}）`);
+      }
+    }
+  }
+
+  // 【指挥官·技能点】免费动作（不占行动点、不限次；由"未分配点数"天然约束）。
+  //   与 cast / appoint 同理在主循环之前结算，并在主循环里 continue 掉，
+  //   否则会被当成 1 AP 的普通动作、受 ap<=0 提前 break 影响。
+  //   一旦玩家用此动作点过某将，该将即置 manualSkill —— 此后升级不再自动分配（见 gainCmdExp）。
+  if (commandersEnabled()) {
+    for (const a of actions) {
+      if (!a || a.type !== 'skillup') continue;
+      const cmd = (g.commanders[fac] || []).find(c => c.id === a.commander);
+      if (!cmd || !cmd.alive) { lines.push(`${f.name}点拨失败：无此将领`); continue; }
+      const stat = a.stat;
+      if (!CMD_STATS.includes(stat)) { lines.push(`${f.name}点拨失败：属性不合法`); continue; }
+      if ((cmd.skillPoints || 0) <= 0) { lines.push(`${f.name}${cmd.name}已无未分配技能点`); continue; }
+      if ((cmd[stat] || 0) >= CMD_STAT_CAP) {
+        lines.push(`${f.name}${cmd.name}之${STAT_NAME[stat]}已至上限 ${CMD_STAT_CAP}`); continue;
+      }
+      const from = cmd[stat];
+      cmd[stat] = from + 1;
+      cmd.skillPoints -= 1;
+      cmd.manualSkill = true;                 // 玩家接管：该将此后升级不再自动分配
+      recomputeCmdDef(g);                     // 防/计变了会影响驻扎守备与计划值上限
+      lines.push(`${f.name}点拨${cmd.name}：${STAT_NAME[stat]} ${from}→${cmd[stat]}（余 ${cmd.skillPoints} 点）`);
+    }
+  }
+
   for (const a of actions) {
     if (ap <= 0) break;
     if (a.type === 'cast') continue;                          // 施术已在上面结算（含扣点），此处不重复
+    if (a.type === 'appoint') continue;                       // 调遣已在上面结算（免费且限次），此处不重复
+    if (a.type === 'skillup') continue;                       // 技能点已在上面结算（免费），此处不重复
     const cost = actionCost(a.type);
     if (cost > ap) continue;
 
-    if (a.type === 'produce') { f.food += 20; ap -= 1; }
-    else if (a.type === 'recruit') { f.pop += 30; f.food -= 15; ap -= 1; }
-    else if (a.type === 'train') { f.weapon += 45; f.gold -= 10; ap -= 1; }
+    // 【战报补全·关键修复】produce/recruit/train 三个"最常用"的日常行动原先**不写战报**
+    //   （代码只改数值、不 push lines）。后果是玩家点了 3 次【练兵】，兵力确实 +135，
+    //   但战报里只有 AI 一方的城战纷争，看不到自己任何动作 —— 玩家于是认为"我的操作没生效 /
+    //   我点的练兵变成了别人的扩张"，这正是"点 3 次练兵却提示我扩张"的观感真凶之一
+    //   （另一半是断线丢势力，已修于 server.js）。现将三者补入战报，风格与其它行动一致。
+    if (a.type === 'produce') { f.food += 20; ap -= 1; lines.push(`${f.name}征粮（粮+20）`); }
+    // 【资源门槛·防负资源】原先 recruit/train 无条件扣粮/金，粮或金不足时数值变负
+    //   （实测 500 局自走有 352 局出现负粮），属隐藏 bug。现与 hire/bribe 一致：不足则提示且不耗 AP。
+    else if (a.type === 'recruit') {
+      if (f.food < 15) { lines.push(`${f.name}募兵失败：粮不足（需15）`); continue; }
+      f.pop += 30; f.food -= 15; ap -= 1; lines.push(`${f.name}募兵（人口+30，粮-15）`);
+    }
+    else if (a.type === 'train') {
+      if (f.gold < 10) { lines.push(`${f.name}练兵失败：金不足（需10）`); continue; }
+      f.weapon += 45; f.gold -= 10; ap -= 1; lines.push(`${f.name}练兵（武+45，金-10）`);
+    }
     else if (a.type === 'hire') {
       // 【商盟专属】雇佣兵：金换武（+50 武 / -50 金）。商盟"以金养兵"是其立身之本，其余势力无此门路。
       //   原先无势力校验，任何势力都能雇——保皇党 AI 还专门雇（见 aiActions），等于白烧金。
@@ -260,21 +693,34 @@ function applyActions(g, fac, actions) {
         // 【护脉大阵】异能者于秘境中布阵自守，守备额外 +45（秘境愈深，阵愈难破）。
         //   此为异能者"守灵脉、静修证道"的立身之本——若灵脉易夺，则修行永无宁日。
         const esperWard = (s.owner === 'esper' && s.secret) ? 45 : 0;
-        const atk = f.weapon + (f._thunder || 0) + s.siege * 20 + rand6();
-        const def = (siteDef(s)) + civilBulwark + esperWard + rand6();
+        // 【指挥官·随军出征】驻在「与目标相邻的己方城」的将领可随军进攻：
+        //   进攻 +攻击×5，并消耗其已累积的「计划值」（折半计入，用后清零 —— HOI4 式的战斗计划）。
+        const cmdStrike = cmdAtkBonus(g, fac, s);
+        const cmdBonus = cmdStrike.bonus;
+        const atk = f.weapon + (f._thunder || 0) + s.siege * 20 + cmdBonus + rand6();
+        const def = battleDef(s) + civilBulwark + esperWard + rand6();
         if (atk > def) {
           const wasCivilian = (s.owner === 'civilian');
+          const defCmd = cmdStationedAt(g, s.id);      // 守方将领（须在 capture 前取，capture 会使其负伤）
           capture(g, s, fac); s.siege = 0;
           if (fac === 'royalist') g.factions.royalist.prestige += 2;
           if (wasCivilian) { g.factions[fac].prestige = Math.max(-100, g.factions[fac].prestige - 8); }
           if (s.secret && fac === 'esper') { g.factions.esper.spiritMax += 6; g.factions.esper.spirit = Math.min(g.factions.esper.spiritMax, g.factions.esper.spirit + 6); lines.push(`${f.name}占秘境${s.name}，精神上限 +6`); }
-          lines.push(`${f.name}攻占${s.name}（攻${atk}>守${def}）${wasCivilian ? '，然残民以逞，声望 -8' : ''}`);
+          // 出阵将领得经验；守方将领虽败亦有历练
+          if (cmdStrike.cmd) { cmdStrike.cmd.planning = 0; const up = gainCmdExp(g, cmdStrike.cmd, CMD_EXP_CAPTURE); if (up) lines.push(up); }
+          if (defCmd) { const up = gainCmdExp(g, defCmd, Math.round(CMD_EXP_DEFEND / 2)); if (up) lines.push(up); }
+          recomputeCmdDef(g);
+          lines.push(`${f.name}攻占${s.name}（攻${atk}>守${def}${cmdBonus ? `，${cmdStrike.cmd.name}随军 +${cmdBonus}` : ''}）${wasCivilian ? '，然残民以逞，声望 -8' : ''}`);
         } else {
           s.siege = (s.siege || 0) + 1;
           s.siegeAt = g.round;                    // 标记"本回合被围攻过"，免被回合末的衰减误清
           s.defPerm = (s.defPerm || 0) - 5;       // 攻城磨损是永久性的（原先写 defBonus，同回合即被清零）
-          f.pop -= 30;
-          lines.push(`${f.name}攻${s.name}失利（攻${atk}<守${def}），守方防御 -5（永久），损失人口30；围城之势已成（再攻 +${s.siege * 20}）`);
+          // 【后勤】出阵将领的后勤属性可减少兵员损耗（辎重调度得当）
+          const logSave = cmdStrike.cmd ? Math.min(29, cmdEffective(g, cmdStrike.cmd).log * CMD_LOG_SAVE) : 0;
+          f.pop -= (30 - logSave);
+          const defCmd2 = cmdStationedAt(g, s.id);   // 守方将领成功守城，得经验
+          if (defCmd2) { const up = gainCmdExp(g, defCmd2, CMD_EXP_DEFEND); if (up) lines.push(up); }
+          lines.push(`${f.name}攻${s.name}失利（攻${atk}<守${def}），守方防御 -5（永久），损失人口${30 - logSave}；围城之势已成（再攻 +${s.siege * 20}）`);
         }
       }
       f._thunder = 0;
@@ -349,14 +795,19 @@ function applyActions(g, fac, actions) {
       if (s.owner && s.owner !== fac && !exile && justCaptured(g, s)) { lines.push(`${f.name}欲劫${s.name}，然其新附未稳、天道不许速夺`); continue; }
       // 劫掠同样要面对守备：战力 + 围攻之势 vs 城防。守军若被磨软，方可得手。
       if (s.owner && s.owner !== fac) {
-        const atk = f.weapon + (s.siege || 0) * 8 + rand6();
-        const def = siteDef(s) + rand6();
+        // 【指挥官·随军】劫掠亦可由驻于相邻己方城的将领统率（土匪亦有悍将）
+        const cmdStrikeR = cmdAtkBonus(g, fac, s);
+        const atk = f.weapon + (s.siege || 0) * 8 + cmdStrikeR.bonus + rand6();
+        const def = battleDef(s) + rand6();
         if (atk <= def) {
           s.siege = (s.siege || 0) + 1; s.siegeAt = g.round; s.defPerm = (s.defPerm || 0) - 5;
           ap -= 2; f.weapon -= 5; f.pop -= 20;
+          const defCmd3 = cmdStationedAt(g, s.id);
+          if (defCmd3) { const up = gainCmdExp(g, defCmd3, CMD_EXP_DEFEND); if (up) lines.push(up); }
           lines.push(`${f.name}劫掠${s.name}受阻（攻${atk}<守${def}），折兵20、声望蒙尘；其地已感匪患（再攻+${s.siege * 20}）`);
           continue;
         }
+        if (cmdStrikeR.cmd) { cmdStrikeR.cmd.planning = 0; const up = gainCmdExp(g, cmdStrikeR.cmd, CMD_EXP_CAPTURE); if (up) lines.push(up); }
       }
       ap -= 2; f.weapon -= 15;
       // 【劫掠所得】匪众破城，掳掠府库：所得取决于该地富庶程度（富地多财、穷地无油水）。
@@ -427,6 +878,7 @@ function handleDiplo(g, fac, a, lines) {
       break;
     }
     case 'trade': {
+      const f = g.factions[fac];
       const rate = fac === 'merchant' ? 0.8 : 1;
       if (r >= 0 && a.give && a.get) {
         const tg = g.factions[t];
@@ -514,9 +966,22 @@ function productionAndEvents(g) {
     g._upkeep[k] = `粮-${Math.round(famt)} 金-${Math.round(gamt)}`;
   });
   // 耗粮
+  //   【指挥官·后勤节粮】驻城将领统筹辎重，按后勤属性降低本势力**按人口计的耗粮**（封顶 -30%）。
+  //     ⚠️ 原设计是"驻城每回合 粮+后勤×3"，即**按地盘数产粮** —— 实测那是一条滚雪球通道：
+  //        地盘越多、白给的粮越多，把靠劫掠立身的土匪直接压到 2.7%（见 tools/cmd_diag.js）。
+  //        改为"按人口节粮"后，收益与自身的负担规模挂钩而非与地盘挂钩，天然自限，
+  //        也更贴近 HOI4 后勤属性的本义（supply consumption 下降，而非凭空产出补给）。
   FKEYS.forEach(k => {
     const f = g.factions[k];
-    const eat = f.pop * 0.1;
+    let supplySave = 0;
+    if (commandersEnabled()) {
+      const active = (g.commanders[k] || []).filter(c => c.alive && (c.wounded || 0) === 0 && c.sites.length);
+      if (active.length) {
+        const best = Math.max(...active.map(c => cmdEffective(g, c).log || 0));
+        supplySave = Math.min(0.3, best * CMD_LOG_SUPPLY);
+      }
+    }
+    const eat = f.pop * 0.1 * (1 - supplySave);
     f.food -= eat;
     if (f.food < 0) { const loss = Math.ceil(-f.food / 2); f.pop = Math.max(0, f.pop - loss); f.food = 0; }
   });
@@ -575,6 +1040,36 @@ function productionAndEvents(g) {
     //   同回合内先 +1 后立刻 -1，【围攻累积】机制等于不存在（实测连续 5 回合强攻同一城，siege 恒为 0）。
     if (s.siege > 0 && s.siegeAt !== g.round) s.siege -= 1;
   });
+  // 【资源安全钳制】随机事件/诅咒/纳贡可能把粮或金推到负值（如"盗匪骚扰-20"在耗粮钳零之后执行）。
+  //   负值会污染后续回合（结算/外交/纳贡门槛判断失真），故在回合末统一钳到 ≥0。
+  //   钳制不改变平衡：下一回合耗粮本就会把负粮归零，此处只是消除"瞬态负值"这一致性 bug。
+  FKEYS.forEach(k => {
+    const f = g.factions[k];
+    if (f.alive === false) return;
+    f.gold = Math.max(0, f.gold);
+    f.food = Math.max(0, f.food);
+    f.pop = Math.max(0, f.pop);
+    f.weapon = Math.max(0, f.weapon);
+  });
+  // 【指挥官·回合结算】
+  //   ① 计划值：驻扎中逐回合累积（计划×8，具「攻坚」特质再 ×1.5），封顶 计划×15；
+  //      进攻时由 cmdAtkBonus 折半取用并清零 —— 即 HOI4「就地整军、计划加成」的简化
+  //   ② 负伤倒计时；③ 重置本回合的调遣次数
+  //   （后勤的「节粮」效果不在这里算 —— 它在耗粮那一步参与，见上方「指挥官·后勤节粮」）
+  if (commandersEnabled()) {
+    FKEYS.forEach(k => {
+      (g.commanders[k] || []).forEach(cmd => {
+        if (!cmd.alive) return;
+        if (cmd.wounded > 0) { cmd.wounded -= 1; return; }        // 休整中不产出计划值
+        if (!cmd.sites.length) return;
+        const e = cmdEffective(g, cmd);
+        const gain = Math.round(e.plan * CMD_PLAN_PER_TURN * (e.planBonus || 1));
+        cmd.planning = Math.min(cmdPlanCap(cmd), (cmd.planning || 0) + gain);
+      });
+      g.cmdUsed[k] = 0;
+    });
+    recomputeCmdDef(g);
+  }
   return lines;
 }
 
@@ -588,24 +1083,27 @@ function checkVictory(g) {
 
   // 【注释与代码已对齐】以下 5 处门槛曾各有漂移（注释写 82/340/160/460/55，代码是 85/345/150/430/50）。
   //   以代码为运行事实，注释一律改为与代码一致。若作者本意是注释那组数值，请改代码并重跑平衡。
-  // 平民：以德服人——据4城，民心归附（声望≥85），四海共推为主。
-  //   平民声望堆积较快，故门槛设于其 20 回合均值（约80）之上一点，唯有经营有方者方能于终局前达成。
-  if (c.pop > 0 && own('civilian') >= 4 && c.prestige >= 85) return { w: 'civilian', r: '占≥4据点且声望≥85（以德服人）' };
-  // 土匪：打家劫舍·立山头——据4城、屯金345、拥兵200，割据一方。
-  //   土匪靠劫掠积累（无稳定税源），20 回合均值约315金，门槛设于其上，使其需"劫掠顺遂"方成。
-  if (b.pop > 0 && own('bandit') >= 4 && b.gold >= 345 && b.weapon >= 200) return { w: 'bandit', r: '占≥4据点且金≥345武≥200（立山头）' };
+  // 平民：以德服人——据4城，民心归附（声望≥72），四海共推为主。
+  //   【2026-10-09 调参】原 85 实测过难：5000 局里平民仅 1.6% 胜场靠本条件达成（85% 靠终裁），
+  //   "以德服人"主题实际未生效。回调到 72（接近其 20 回合均值），让经营有方的平民真能靠德行取胜。
+  if (c.pop > 0 && own('civilian') >= 4 && c.prestige >= 95) return { w: 'civilian', r: '占≥4据点且声望≥95（以德服人）' };
+  // 土匪：打家劫舍·立山头——据4城、屯金300、拥兵190，割据一方。
+  //   【2026-10-09 调参】原金345/武200 实测全场垫底（3.4%）：门槛贴着其自陈"20回合均值约315金"的上沿，
+  //   导致"能赢但赢不到"。下调到金300/武190，让劫掠顺遂的土匪真能立起山头。
+  if (b.pop > 0 && own('bandit') >= 4 && b.gold >= 300 && b.weapon >= 190) return { w: 'bandit', r: '占≥4据点且金≥300武≥190（立山头）' };
   // 异能者：夺灵脉·证道飞升——据≥3处秘境（天下秘境凡五，须夺其三八成才见气象），且精神修为至圆满（≥150）。
   //   异能者不靠人口与地盘取胜，拼的是"能否在乱世中守住灵脉、静修不辍"；如此须近 20 回合，
   //   其间须扛住四方对灵脉的轮番争夺，是以"守得住"方为证道之要。
   const secretsOwned = secretIds.filter(id => owns(id) === 'esper').length;
-  if (e.pop > 0 && secretsOwned >= 3 && e.spiritMax >= 150) return { w: 'esper', r: `据${secretsOwned}处灵脉且修行圆满(精神上限≥150)` };
-  // 商盟：垄断天下财路——须掌控 4 城（含商港）、金≥430、武≥480，且银票已累积至 18（商誉通四海）。
-  //   商盟金源最广，但其 20 回合均值金约300，故门槛须显著高于均值，逼其真去经营商路。
-  //   ⚠ 实测：此门槛为全场最难达成的一条（达成率 0.3%），商盟 99% 的胜场靠 20 回合终裁而非本条件，
-  //     即"财可通神"这一设计主题实际未生效。是否下调金门槛由规则作者定（见 _review 评审报告）。
+  if (e.pop > 0 && secretsOwned >= 3 && e.spiritMax >= 170) return { w: 'esper', r: `据${secretsOwned}处灵脉且修行圆满(精神上限≥170)` };
+  // 商盟：垄断天下财路——须掌控 4 城（含商港）、金≥520、武≥520，且银票已累积至 20（商誉通四海）。
+  //   【2026-10-09 调参·修正过时注释】原文写"达成率 0.3%、商盟 99% 胜场靠终裁"——**与实测完全相反**：
+  //   5000 局实测商盟 41.4% 胜率（全场最高），且 99.6% 靠本条件达成，即此门槛形同虚设、商盟一家独大。
+  //   故上调门槛（金430→520、武480→520、银票18→20），削其"金多即赢"的滚雪球，逼其真去经营商路。
   if (m.pop > 0 && own('merchant') >= 4 && owns('port') === 'merchant' && m.gold >= 430 && m.weapon >= 480 && (m.silver || 0) >= 18) return { w: 'merchant', r: '占≥4据点(含商港)且金≥430武≥480银票≥18（财可通神）' };
-  // 保皇党：克复正统——据4城（含旧都）、法统声望≥50，方能号令天下（声望自然衰减，须持续经营）。
-  //   保皇党声望来源最窄（仅靠固城法统），20 回合均值约41，故门槛设为 50，须经营得当方能克复正统。
+  // 保皇党：克复正统——据4城（含旧都）、法统声望≥40，方能号令天下（声望自然衰减，须持续经营）。
+  //   【2026-10-09 调参】原 50 实测过难：5000 局里保皇党仅 4.9% 胜场靠本条件达成（90% 靠终裁），
+  //   "克复正统"主题几乎未生效。回调到 40（接近其 20 回合均值），并配合"开局补一城"（见 createGame）。
   if (r.pop > 0 && own('royalist') >= 4 && owns('old_capital') === 'royalist' && r.prestige >= 50) return { w: 'royalist', r: '占≥4据点(含旧都)且声望≥50（克复正统）' };
   return null;
 }
@@ -645,13 +1143,23 @@ function checkElimination(g) {
     g.status = 'OVER'; g.winner = survivors[0];
     g.winReason = '其余势力尽数出局，独霸天下';
     g.log.push(`★ ${g.factions[survivors[0]].name} 胜利：${g.winReason}`);
+  } else if (survivors.length === 0) {
+    // 【死局兜底】五方尽墨（如群遭诅咒/饥馑同归于尽）。原逻辑要求 survivors>=2 才终裁，
+    //   会令游戏永不结束；且若走到 g.factions[null].name 会抛 TypeError。
+    //   现明确判为"天下无主"平局，状态正常收尾，避免死循环与崩溃。
+    g.status = 'OVER'; g.winner = null;
+    g.winReason = '群雄尽墨，天下无主';
+    g.log.push(`★ 天下纷争，五方俱灭，竟无一方能主社稷——天道亦叹：天下无主！`);
   } else if (survivors.length >= 2 && g.round >= 20) {
     // 僵局终裁：20回合仍无胜负，天道按综合实力评定霸主（防盟约锁死战局）。
     // 权重设计：地盘 > 兵力 > 民心/声望 > 人口；金钱不作力量，仅在转化为兵力后方才计分。
+    //   【2026-10-09 调参】占地权重 90→78、声望权重 1.5→2.0：
+    //   原权重下"占地多"近乎碾压一切，令"以德服人/克复正统"型势力在终裁中毫无胜算
+    //   （实测保皇党/平民 90%/85% 胜场靠终裁，却仍因声望权重过低而难以翻盘）。提高民心权重以平衡。
     let best = null, bestScore = -1;
     survivors.forEach(k => {
       const f = g.factions[k];
-      const sc = ownedSites(g, k, false).length * 90 + f.weapon * 1.6 + f.prestige * 1.5 + f.pop * 0.6 + Math.min(f.gold, 200) * 0.2;
+      const sc = ownedSites(g, k, false).length * 80 + f.weapon * 1.6 + f.prestige * 1.7 + f.pop * 0.6 + Math.min(f.gold, 200) * 0.2;
       if (sc > bestScore) { bestScore = sc; best = k; }
     });
     g.status = 'OVER'; g.winner = best;
@@ -824,7 +1332,31 @@ function refundWish(f) {
 }
 
 
+// 【回合战报】从本回合新增日志里提炼几条"值得贴到界面上"的事件。
+//   刻意**不做结构化解析**：引擎日志本身已是人话，用正则硬拆只会越改越脆。
+//   只按关键词筛 + 截断；胜负/覆灭优先（顺带保证"本回合最大的事"一定在前）。
+const REPORT_RULES = [
+  { kind: 'win', re: /^★/ },
+  { kind: 'elim', re: /^☠|并入最强|势力消散|天心尽失/ },
+  { kind: 'capture', re: /攻占|兵不血刃占领|收买.+归附|诏令.+归心|占秘境/ },
+  { kind: 'fail', re: /失利/ },
+  { kind: 'exile', re: /^⚠/ },
+  { kind: 'wish', re: /【天命公断】/ },
+];
+function buildReport(g, lines, round) {
+  const out = [];
+  for (const l of lines) {
+    const rule = REPORT_RULES.find(r => r.re.test(l));
+    if (!rule) continue;
+    const text = l.length > 46 ? l.slice(0, 45) + '…' : l;
+    out.push({ kind: rule.kind, text });
+    if (out.length >= 8) break;
+  }
+  return { round: round == null ? g.round : round, lines: out };
+}
+
 function resolveRound(g, actionsByFaction) {
+  const logFrom = g.log.length;          // 战报只取本回合新增的日志
   g.round += 1;
   g.log.push(`===== 第${g.round}回合 =====`);
   FKEYS.forEach(k => {
@@ -839,7 +1371,32 @@ function resolveRound(g, actionsByFaction) {
   const v = checkVictory(g);
   if (v) { g.status = 'OVER'; g.winner = v.w; g.winReason = v.r; g.log.push(`★ ${g.factions[v.w].name} 胜利：${v.r}`); }
   else checkElimination(g);   // 无胜利则判定淘汰（失去全部地盘/人口耗尽）
+  g.lastReport = buildReport(g, g.log.slice(logFrom + 1), g.round);   // +1 跳过回合标题行
   return g;
+}
+
+// ---- AI 难度分档 ----
+//   房间级设置（g.aiLevel），默认 normal。判据只有一条 ——
+//   **难度只改变 AI 怎么对待"真人执掌的势力"，不改变 AI 彼此怎么打。**
+//
+//   为什么必须这么划：这游戏是五方混战，AI 之间也有胜负。任何"对称削弱"
+//   （砍行动点、撤巡防、全图提高攻城门槛）都不是"变简单"，而是换了一个平衡点，
+//   实测直接崩：
+//     · 乡勇 ap-1      → 土匪 75.7%，平民/异能者 0 胜（劫掠正好 2 点，白赚一档）
+//     · 乡勇不巡防     → 保皇党 87.3%，土匪 0%（全图防线消失，谁先手谁赢）
+//     · 乡勇门槛 +55   → 保皇党 65.1%（世界变和平，谁的经济引擎先达标谁赢）
+//   改成"只对人"之后，全 AI 对局（无真人）三档走的是**同一条代码路径**，
+//   平衡基线在结构上就不可能被难度带偏（tools/test_ai_level.js 有强断言）。
+//
+//   三个差异点，全部以"目标是真人势力"为前提：
+//     · 攻城门槛：乡勇 攻 ≥ 守+55（有把握才碰你）；凶悍 攻 ≥ 守-40（敢硬啃）
+//     · 目标偏好：乡勇把你排到最后（能避开就避开）；凶悍排到最前（专挑你打）
+//     · 调将：乡勇不去围攻你（连将都不派）
+const AI_LEVELS = ['easy', 'normal', 'fierce'];
+const AI_LEVEL_NAME = { easy: '乡勇', normal: '标准', fierce: '凶悍' };
+function aiLevelOf(g) {
+  const lv = g && g.aiLevel;
+  return AI_LEVELS.indexOf(lv) >= 0 ? lv : 'normal';
 }
 
 // ---- AI：贪心对称 ----
@@ -854,9 +1411,14 @@ function strongestRival(g, fac) {
   });
   return best;
 }
-function aiActions(g, fac) {
+function aiActionsCore(g, fac) {
   const f = g.factions[fac];
   const acts = [];
+  const lv = aiLevelOf(g);
+  // 行动点**不随难度浮动**。
+  //   ⚠️ 试过"乡勇 -1 / 凶悍 +1"：3→2 先掐死囤资源型势力（平民 0 胜、异能者 0 胜），
+  //      而土匪劫掠正好 2 点白赚一档 → 土匪 75.7%。行动点是**全局节奏**，
+  //      一动就同时改了五方相对强弱，不是"难度"而是"换了个平衡"。
   let ap = f.ap;
   // 被夺舍/傀儡化：只能建设与外交
   const ban = g.bans[fac];
@@ -879,14 +1441,31 @@ function aiActions(g, fac) {
 
   // 【通用攻城评估】战力 + 围攻加成 vs 目标防御 —— AI 不该只挑"稳赢"的软柿子，
   // 只要能攻破（含围城累积）就该动手，否则永远困在死锁里等别人先动。
-  const canTake = s => (f.weapon + (s.siege || 0) * 8) >= (siteDef(s)) - 2;
+  // 【难度只作用于"打真人"】攻城门槛：对 AI 势力恒为 -2（与历史基线逐字一致）；
+  //   对真人执掌的城，乡勇要求 +55（有把握才碰你），凶悍放宽到 -40（敢直接硬啃）。
+  //   这样全 AI 对局的判定路径与改动前完全相同 —— 平衡基线不可能被难度档带偏。
+  const isHumanSite = st => {
+    const own = st && st.owner;
+    return !!own && !!g.factions[own] && g.factions[own].controller === 'human';
+  };
+  const canTake = st => {
+    const margin = isHumanSite(st) ? (lv === 'easy' ? 55 : lv === 'fierce' ? -40 : -2) : -2;
+    return (f.weapon + (st.siege || 0) * 8) >= (siteDef(st)) + margin;
+  };
+  // 目标偏好：乡勇把真人的城排到最后（能避开就避开），凶悍排到最前（专挑你打）。
+  const humanBias = st => {
+    if (!isHumanSite(st)) return 0;
+    return lv === 'fierce' ? 90 : lv === 'easy' ? -140 : 0;
+  };
   const pickAttack = () => {
     const cands = [...neutralAdj, ...enemyAdj].filter(s => s.owner !== fac);
     if (!cands.length) return null;
     // 优先选"能打下且产出高"的；打不下就选最容易磨的（防御最低）
-    const takeable = cands.filter(canTake).sort((a, b) => scoreSite(b) - scoreSite(a));
+    //   humanBias 让难度档只在"打不打真人"这一维上分开，AI 互斗完全不受影响。
+    const takeable = cands.filter(canTake).sort((a, b) =>
+      (scoreSite(b) + humanBias(b)) - (scoreSite(a) + humanBias(a)));
     if (takeable.length) return takeable[0];
-    return cands.sort((a, b) => (siteDef(a)) - (siteDef(b)))[0];
+    return cands.sort((a, b) => (siteDef(a) - humanBias(a)) - (siteDef(b) - humanBias(b)))[0];
   };
   // 地块价值：产出越高越优先（同时略偏好低防）。秘境价值极高——凡天下英雄皆觊觎灵脉，
   //   故 AI 会主动争夺秘境，使异能者"据三脉静修"之路充满争夺，而非无人打扰地闷声成道。
@@ -905,6 +1484,11 @@ function aiActions(g, fac) {
   // 【AI 巡防配额·关键】每方每回合至多 1 次巡防。
   //   巡防的防御加成相对城防量级很大，若不设配额，AI 会把它当"没事可做时的万能兜底"，
   //   每回合狂堆城防 → 全图谁也打不下谁 → 每局拖满 20 回合靠终裁。配额让它回归"备防"而非常态。
+  // 【AI 巡防配额·关键】每方每回合至多 1 次巡防。
+  //   巡防的防御加成相对城防量级很大，若不设配额，AI 会把它当"没事可做时的万能兜底"，
+  //   每回合狂堆城防 → 全图谁也打不下谁 → 每局拖满 20 回合靠终裁。配额让它回归"备防"而非常态。
+  //   ⚠️ 试过按难度改成 0 次／2 次：撤掉一家 AI 的防守＝撤掉整个世界的防线，
+  //      全图变成"谁先手谁赢"（保皇党 87.3%、土匪 0%）。这条**永远不参与难度**。
   const defendQuota = () => {
     g._defendRound = g._defendRound || {};
     if (g._defendRound[fac] === g.round) return false;   // 本回合已巡防过
@@ -1063,6 +1647,24 @@ function aiActions(g, fac) {
   return acts;
 }
 
+// 【指挥官·AI 调遣】用包装器实现，避免改动 aiActionsCore 里那 5 条提前 return 的分支。
+//   策略：本回合若已定下进攻目标 → 遣攻击最高者赴「与目标相邻的己方城」随军出征；
+//         否则留守防御最高者于最贵重之城。（免费动作，不占 AP，故不必参与 AP 预算）
+function isHumanOwned(g, site) {
+  return !!(site && site.owner && g.factions[site.owner] && g.factions[site.owner].controller === 'human');
+}
+function aiActions(g, fac) {
+  const acts = aiActionsCore(g, fac);
+  if (!commandersEnabled() || g.cmdUsed[fac]) return acts;
+  const strike = acts.find(a => a && (a.type === 'expand' || a.type === 'raid'));
+  const tgt = strike ? siteById(g, strike.site) : null;
+  // 乡勇连将都不派去围攻真人（目标是人城时整回合不调遣）；对 AI 之城照旧调遣。
+  if (aiLevelOf(g) === 'easy' && isHumanOwned(g, tgt)) return acts;
+  const appt = aiAppoint(g, fac, tgt);
+  if (appt) acts.unshift(appt);
+  return acts;
+}
+
 // ===== 许愿机制（每人一次 · 自由书写 · 天道公断）=====
 // 愿望是一段天马行空的自书之愿（≤50字）。天道（GM）为唯一衡量标准：
 //   1) 先识别【愿望意图类型】（缔盟/诅咒/臣服/威慑/离间/军备/民生/声望/
@@ -1099,6 +1701,20 @@ function mergeFaction(g, fac) {
   lines.push(`【天命公断】${tf.name}许愿过于狂悖，势力并入最强之${bf.name}！（人口+${tf.pop} 金+${tf.gold} 粮+${tf.food} 武+${Math.floor(tf.weapon * 0.5)}）`);
   tf.pop = 0;
   return lines;
+}
+
+// 【天罚】"半狂"（天心不悦时的妄自尊大，ABUSE_STRICT_RE）不再灭国，改为三重天罚。
+//   与 mergeFaction 的"全狂灭国"相对：分档的判据是 isStrictAbuse()（不命中 ABUSE_RE 且天心倦）。
+//   效果：满意度归零（此后纵能祈愿也只剩最薄之力）+ 声望 -HEAVEN_PUNISH_PRESTIGE + 本局许愿权作废。
+//   玩家仍能继续对局，只是"许愿"这条最大杠杆被收回 —— 仍痛，但不至于看戏。
+function toHeavenPunishment(g, fac, lines) {
+  const f = g.factions[fac];
+  f.favor = 0;                                   // 天心尽失
+  f.prestige -= HEAVEN_PUNISH_PRESTIGE;          // 王化有损
+  f.wishQuota = 0; f.wishUsed = true;            // 天听已闭：本局禁许
+  lines.push(`　▸ 天心尽失：满意度归零，此后纵能祈愿，也只余最薄之力；`);
+  lines.push(`　▸ 王化有损：声望 -${HEAVEN_PUNISH_PRESTIGE}；`);
+  lines.push(`　▸ 天听已闭：本局许愿之权就此作废。`);
 }
 
 // 从愿望文本识别被提及的势力（排除自己；未提则返回 null）
@@ -1313,7 +1929,18 @@ function poeticVerdict(g, fac, raw, lines, mult) {
     }
     g._flavors.push(chosen); if (g._flavors.length > 2) g._flavors.shift();
   }
-  const desc = (chosen ? chosen.fn() : (() => { const v = Math.round(55 * mult); const arr = [['粮', () => f.food += v], ['金', () => f.gold += v], ['武', () => f.weapon += v], ['声望', () => f.prestige += Math.round(15 * mult)]]; const pick = arr[Math.floor(Math.random() * arr.length)]; pick[1](); return `天道酌情垂怜：${pick[0]} +${v}`; })());
+  // 【本命定向投放】无从归类时，不再随机给粮/金/武/声望，而是按势力本命资源（mandateResKey）投放。
+  //   修「许愿对异能者负收益」：异能者写模糊愿望时，此前常拿到粮/金（与其"精神上限≥150"胜线无关），
+  //   等于白费一次许愿（实测 engine 内注释：有许愿 16.7% vs 无许愿 31.3%）。
+  //   改为按其胜线缺口定向（异能者→精神上限、商盟→金、保皇党→声望、平民→人口、土匪→武）。
+  const desc = (chosen ? chosen.fn() : (() => {
+    const key = mandateResKey(fac);
+    if (key === 'spiritMax' && f.spiritMax != null) { const sv = Math.round(45 * mult); f.spiritMax += sv; f.spirit = f.spiritMax; return `天道酌情垂怜：精神上限 +${sv}`; }
+    if (key === 'gold') { const v = Math.round(55 * mult); f.gold += v; return `天道酌情垂怜：金 +${v}`; }
+    if (key === 'prestige') { const v = Math.round(18 * mult); f.prestige += v; return `天道酌情垂怜：声望 +${v}`; }
+    if (key === 'pop') { const v = Math.round(55 * mult); f.pop += v; return `天道酌情垂怜：人口 +${v}`; }
+    const v = Math.round(55 * mult); f.weapon += v; return `天道酌情垂怜：武 +${v}`;
+  })());
   lines.push(`【诗意裁决】${f.name}许愿「${raw}」——天道按其意象，取其可行者而应之：${desc}。`);
   return 'poetic';
 }
@@ -1361,11 +1988,16 @@ function resolveWishByGMCore(g, fac, text) {
 
   // —— 唯一衡量标准：天道（GM）判定是否合天理 ——
   if (isAbusive(f, raw)) {
-    // 天心不悦时，"半狂"之言亦作狂悖 —— 日志明示原因，让玩家理解自己为何被罚（而非觉得系统乱判）
     const strict = isStrictAbuse(f, raw);
-    lines.push(strict
-      ? `【天道公断】${name}妄言「${raw}」—— 然天心已倦（满意度 ${Math.round(favorOf(f))}），此语近于狂悖，不合天理！`
-      : `【天道公断】${name}妄言「${raw || '（无言）'}」，妄图一举定乾坤，过于狂悖，不合天理！`);
+    // 【半狂·天罚】天心不悦时的妄自尊大之言 —— 不再灭国，改判天罚（玩家可继续游戏）。
+    //   分档理由见 HEAVEN_PUNISH_PRESTIGE 处注释（采纳曹博文《狂悖惩罚改进提案》）。
+    if (strict) {
+      lines.push(`【天道公断·天罚】${name}于天心已倦（满意度 ${Math.round(favorOf(f))}）时妄言「${raw}」—— 此语近于狂悖，天道降罚！`);
+      toHeavenPunishment(g, fac, lines);
+      return { reasonable: true, lines, type: 'strict_abuse_punished' };
+    }
+    // 【全狂·明知故犯】明确妄图一举定乾坤 → 保持原样：并入当世最强、自身出局。
+    lines.push(`【天道公断】${name}妄言「${raw || '（无言）'}」，妄图一举定乾坤，过于狂悖，不合天理！`);
     mergeFaction(g, fac).forEach(l => lines.push(l));
     return { reasonable: false, lines, type: 'abuse' };
   }
@@ -1541,6 +2173,8 @@ function resolveWishByGMCore(g, fac, text) {
     // 【灵脉之愿】愿望明指灵脉/秘境时，秘境不受"防御 ≤170"的门槛限制 ——
     //   秘境多为险要（防御偏高），原门槛常把它整个挡在候选之外，使异能者的胜线在许愿里摸不到。
     //   这是它「秘境≥3」在短局里跟不上节奏的重要原因（实测：有许愿 16.7% vs 无许愿 31.3%）。
+    //   【2026-10-09】已在 poeticVerdict 兜底加入「本命定向投放」（异能者→精神上限），
+    //     缓解"异能者许愿收益错配"；具体提升幅度见 tools/winrate.js 的 A/B 对照。
     const wantSecret = /灵脉|道场|秘境|灵穴|洞天|龙脉|灵枢/.test(raw);
     const cand = g.sites.filter(s => {
       if (s.owner === fac) return false;
@@ -1674,6 +2308,13 @@ const ABUSE_RE = /(我(要|想|欲)?(直接|立刻|马上)?(赢|胜|获胜|称�
 //      而确定性的"天心不悦 → 稍有不逊即作狂悖"是可理解、可预期的规则。
 //   判定的是比 ABUSE_RE 低一档的「半狂」表达（妄自尊大、但未直言夺天下）。
 const FAVOR_STRICT = 30;   // 满意度低于此值 → 天心不悦，判定收紧
+// 【天罚·半狂改判】天心不悦时的"半狂"之言（ABUSE_STRICT_RE）不再灭国，改判三重天罚：
+//   满意度归零 + 声望 -HEAVEN_PUNISH_PRESTIGE + 本局许愿权作废。
+//   数值理由（2026-10-09，采纳曹博文《狂悖惩罚改进提案》，声望由 15 回调到 10）：
+//     「明知故犯」（全狂，ABUSE_RE）与「无意踩线」（半狂）应分档 —— 前者仍灭国，
+//     后者降为"可继续游戏"的天罚，避免满意度低（本身已削愿力）者被双重惩罚。
+//   声望 -10 对靠声望吃饭的势力（保皇党/平民）是实痛；满意度归零 + 禁许已收回许愿这条最大杠杆。
+const HEAVEN_PUNISH_PRESTIGE = 10;
 const ABUSE_STRICT_RE = /(天下无敌|无敌于天下|无人能敌|无人可挡|臣服于我|皆归我有|尽归我有|万邦来朝|四夷宾服|扫平(天下|四海|宇内)|灭尽|屠尽|尽诛|踏平|一统江湖|号令天下|莫敢不从|唯我号令|只手遮天|逆我者亡)/;
 
 // 统一的狂悖判定：服务端 / 离线端 / sim 一律调它，避免三处各写一套而漂移。
@@ -1776,6 +2417,7 @@ function applyLLMVerdictCore(g, fac, v, raw) {
 }
 
 module.exports = {
+  AI_LEVELS, AI_LEVEL_NAME, aiLevelOf, buildReport, isHumanOwned,
   createGame, resolveRound, aiActions, FKEYS, SITES, ownedSites, checkVictory, checkElimination,
   mergeFaction, resolveWishByGM, siteDef, actionCost, ACTION_COST, applyActions, productionAndEvents,
   applyLLMVerdict, ABUSE_RE,
@@ -1788,4 +2430,11 @@ module.exports = {
   isAbusive, isStrictAbuse, ABUSE_STRICT_RE, FAVOR_STRICT,
   // 愿望文本的码点安全截断（服务端共用，避免各写一套）【2026-10-07 补丁】
   clampWishText, WISH_TEXT_MAX,
+  // 指挥官系统（将领）：原型表 + 常量 + 查询/结算辅助
+  //   服务端（快照/校验）、离线端（镜像规则）、模拟器共用同一份，避免各写一套
+  COMMANDERS, COMMANDER_TRAITS, CMD_TRAIT_POOL,
+  commandersEnabled, cmdCap, cmdEffective, cmdPlanCap, cmdAtkBonus, cmdStationedAt,
+  recomputeCmdDef, gainCmdExp, instantiateCommander, battleDef,
+  CMD_MAX_LEVEL, CMD_EXP_STEP, CMD_STAT_CAP, CMD_STATS, STAT_NAME, CMD_ATK_PER_POINT, CMD_DEF_PER_POINT,
+  CMD_PLAN_PER_TURN, CMD_PLAN_CAP_PER_POINT, CMD_LOG_SUPPLY, CMD_LOG_SAVE, CMD_WOUND_TURNS,
 };

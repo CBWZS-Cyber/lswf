@@ -200,6 +200,14 @@ func request_again() -> void:
 		start_game()
 
 
+## 对手强度：离线模式的契约占位。
+##   本地规则引擎（scripts/rules/）尚未实现三档难度，全部对局恒按「标准」跑 ——
+##   所以这里**收下请求但不改状态**，快照里 `aiLevels` 下发空数组，
+##   UI 据此隐藏选择器、只显示一行「离线固定」。宁可明说，也不给一个点了没用的按钮。
+func set_ai_level(_level: String) -> void:
+	pass
+
+
 func run_ai_only_round() -> Dictionary:
 	if _game.is_empty():
 		_game = GameStateScript.create()
@@ -264,6 +272,12 @@ func _snapshot() -> Dictionary:
 		# 【天命】各方当前持有的天道任务（与联机服务端下发同形，UI 可直接渲染）
 		"mandates": _game.get("mandates", {}),
 		"eliminatedThisTurn": [],
+		# 【对手强度】离线引擎无难度分档，恒 standard；aiLevels 空数组 = UI 隐藏选择器
+		"aiLevel": "normal",
+		"aiLevelName": "标准",
+		"aiLevels": [],
+		# 【回合战报】离线引擎未生成 buildReport 结构，null 时 UI 自动隐藏战报条
+		"report": null,
 		"log": tail,
 	}
 

@@ -80,13 +80,21 @@
     const url = (m.downloads || {}).win64 || '';
     const size = m.sizeWin64 || '';
     if (!url) throw new Error('清单里没有 win64 下载地址');
+    // 清单里的 latest 是**网页版**版本号，桌面包的版本不一定跟着走 ——
+    // 从下载地址里解析包的真实版本，免得按钮写着 v1.4.3、下回来的却是 v1.3.10。
+    const pick = url.match(/lswf-desktop-v([\d.]+?)-win64/);
+    const packVer = pick ? pick[1] : m.latest;
     btn.href = url;
-    btn.textContent = '↓ 下载 v' + m.latest + '（Windows 64 位'
+    btn.textContent = '↓ 下载 v' + packVer + '（Windows 64 位'
       + (size ? ' · ' + size : '') + '）';
-    meta.innerHTML = '版本：<code>v' + m.latest + '</code>　发布：' + (m.releasedAt || '—')
+    meta.innerHTML = '桌面版：<code>v' + packVer + '</code>'
+      + (packVer !== m.latest
+          ? '　<span style="color:#a0522d">网页版已到 v' + m.latest + '，桌面版尚未跟进</span>'
+          : '')
       + '<br>解压后双击 <code>乱世五方.exe</code> 运行，<strong>免安装</strong>。';
     if (Array.isArray(m.notes) && m.notes.length) {
-      notes.innerHTML = '<div class="meta" style="margin-top:10px"><strong>本次更新：</strong><br>'
+      const tag = packVer !== m.latest ? '网页版本次更新（桌面版未包含）：' : '本次更新：';
+      notes.innerHTML = '<div class="meta" style="margin-top:10px"><strong>' + tag + '</strong><br>'
         + m.notes.map(n => '· ' + n).join('<br>') + '</div>';
     }
   } catch (e) {

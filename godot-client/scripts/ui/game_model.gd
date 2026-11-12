@@ -9,6 +9,12 @@ const Kit := preload("res://scripts/ui/ui_kit.gd")
 ## 消耗 2 点行动点的动作类型（其余 1 点）
 const COST2: Array = ["expand", "cast", "bribe", "settle", "raid", "decree"]
 
+## **0 耗**动作：指挥官系统的「调遣」（appoint）与「技能点分配」（skillup）。
+##   ⚠️ 必须与 engine.js 的 ACTION_COST 同口径（那里写了**显式 0**）。少了这一条，
+##      客户端会把免费动作按默认值算成 1 点：行动点显示虚高，更糟的是免费动作会把
+##      "已用点数"顶到上限、导致**整回合行动被拦下提交**（服务端其实允许）。
+const FREE: Array = ["appoint", "skillup"]
+
 
 ## 我执掌的势力 key（旁观时为空串）
 static func my_faction(state: Dictionary) -> String:
@@ -30,7 +36,10 @@ static func my_ap(state: Dictionary) -> int:
 
 
 static func cost(a: Dictionary) -> int:
-	return 2 if COST2.has(Kit.to_str(a.get("type"))) else 1
+	var t := Kit.to_str(a.get("type"))
+	if FREE.has(t):
+		return 0
+	return 2 if COST2.has(t) else 1
 
 
 ## 已排行动累计消耗

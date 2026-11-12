@@ -1,0 +1,14 @@
+{
+  "$comment": "发版守卫（tools/gate.js）的功能标识清单：每项声明若干关键词，页面命中数不得低于 min。新增/删除功能时同步改这里，阈值取当前实测值的一半左右 —— 留余量给正常重构，但整块功能消失一定拦得住。2026-11-12 立绘事故后建立；将领立绘经同学确认已主动移除，故不列入。",
+  "generals": { "desc": "麾下将领面板", "patterns": ["将领"], "min": 4 },
+  "map3d": { "desc": "3D 沙盘地图（Three.js）", "patterns": ["Map3D", "map3d"], "min": 3 },
+  "map2d": { "desc": "2D SVG 微缩沙盘", "patterns": ["LswfMapArt", "terrainSVG"], "min": 2 },
+  "report": { "desc": "回合战报条", "patterns": ["roundReport"], "min": 1 },
+  "aiLevel": { "desc": "对手强度三档", "patterns": ["aiLevelBox", "aiLevel"], "min": 2 },
+  "wish": { "desc": "天命公断（许愿）", "patterns": ["wishCard"], "min": 1 },
+  "commanders": { "desc": "指挥官/调遣", "patterns": ["cmdCard"], "min": 2 },
+  "logModal": { "desc": "战报放大弹层", "patterns": ["logModal"], "min": 5 },
+  "room": { "desc": "房间码与邀请链接", "patterns": ["inviteUrl", "joinCode"], "min": 2 },
+  "pick": { "desc": "势力选择卡", "patterns": ["facCards"], "min": 1 },
+  "actions": { "desc": "行动台与提交", "patterns": ["actBtns", "myActs"], "min": 2 }
+}

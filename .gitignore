@@ -24,6 +24,11 @@ _review/_backup_*/
 *.tmp
 *.log
 *~
+# 基线比对留档（tools/baseline_check.py 的产物：线上文件副本 + 比对状态）—— 派生物，不入库
+_baseline/
+# 发版 staging（release.js 组装完即清）与自检截图目录
+_release/
+_artifacts/
 
 # ── 密钥与本机配置（绝不入库）──
 #   llm.json 是本机运行配置；模板见 llm.json.example
