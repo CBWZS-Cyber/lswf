@@ -41,3 +41,10 @@ _review/_prev_before_merge/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# ── 开源清理（2026-12-08 发布公开仓库时补）──
+# 版本对比留档与旧源码副本：仅供本地排查，不入公开仓
+_review/
+"_review/
+# 运行时的更新清单含 OSS 签名直链，公开仓只留模板 version.json.example
+public/download/version.json

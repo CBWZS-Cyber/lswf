@@ -1,0 +1,12 @@
+{
+  "latest": "1.4.3",
+  "releasedAt": "2026-11-12",
+  "downloads": {
+    "win64": "https://<your-bucket>.oss-cn-beijing.aliyuncs.com/game/lswf-desktop-v1.4.3-win64.zip"
+  },
+  "sizeWin64": "42.1 MB",
+  "notes": [
+    "示例文件：复制为 version.json 后填入你自己的发布地址",
+    "真实 version.json 含带签名的私有直链，不入库"
+  ]
+}
