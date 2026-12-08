@@ -4,7 +4,7 @@
 
 **当前版本：`v1.3.1`**（版本号唯一来源：`package.json`）
 
-> ⬆️ **开源说明（2026-12-08）**：本仓为公开源码发布点，地址 `github.com/CBWZS-Cyber/luanshi-wufang`。
+> ⬆️ **开源说明（2026-12-08）**：本仓为公开源码发布点，地址 `github.com/CBWZS-Cyber/lswf`。
 > 公开仓已剔除三类内容：版本对比留档（`_review/`）、含 OSS 签名直链的 `public/download/version.json`（改由 `version.json.example` 提供模板）、以及所有本机运行配置。
 > 许可证 GPL-3.0，见 [LICENSE](./LICENSE)。
 
@@ -15,7 +15,7 @@
 > 源码留存：`--desktop` 还会把源码包按**固定名**传到 OSS（`game/lswf-source.zip`，**只留最新一份**），
 > 直链写在 `~/cbw/乱世/源码-OSS直链.txt` —— **仅供维护者自用；玩家只应下载安装包**。
 > 源码入库：同一步还会把源码提交到**两个仓** —— Gitee **`cao-bowencs666/lswf`** 与 GitHub
-> **`CBWZS-Cyber/luanshi-wufang`**（公开仓；**一条 `main` 线性历史 + 版本 tag，全部保留**；`--no-publish` 跳过）。
+> **`CBWZS-Cyber/lswf`**（公开仓；**一条 `main` 线性历史 + 版本 tag，全部保留**；`--no-publish` 跳过）。
 > 推送前有安全闸（明文密钥 / 凭据类文件一律拦下），失败**不阻断发版**但会告警。
 > GitHub 侧**只能走 SSH**（本机 HTTPS 到 github.com 不通）。仓库规范见 skill `云端服务器` 的「Gitee 源码仓铁律」。
 
@@ -114,7 +114,7 @@ ssh root@39.105.223.8 "journalctl -u lswf -n 30 --no-pager"
 | **版本号唯一来源** | `package.json` 的 `version` | 与 `public/index.html` 的 `#verTag`、`godot-client/project.godot` 的 `config/version` 必须一致，发版脚本会校验 |
 | 源码包 | `~/cbw/乱世/乱世五方-v{版本}-源码.zip` | `node tools/release.js` |
 | 桌面版包 | 阿里云 OSS `cbw666/game/` | `node tools/release.js --desktop`，**OSS 上只保留最新版**（旧版自动清理） |
-| **源码仓（双平台）** | Gitee `cao-bowencs666/lswf`（private）／ GitHub `CBWZS-Cyber/luanshi-wufang`（public） | 同一条命令自动**提交 + 打 tag + 推到两个仓**；**一条 main 线性历史 + 版本 tag，全部保留** |
+| **源码仓（双平台）** | Gitee `cao-bowencs666/lswf`（private）／ GitHub `CBWZS-Cyber/lswf`（public） | 同一条命令自动**提交 + 打 tag + 推到两个仓**；**一条 main 线性历史 + 版本 tag，全部保留** |
 | **客户端版本清单** | `public/download/version.json` | 自动生成：最新版本号 / 更新说明 / **10 年有效的签名下载链接** |
 | 下载页 | `public/download/index.html` | 读 `version.json` 动态取链接，**页面里不存死链接** |
 
